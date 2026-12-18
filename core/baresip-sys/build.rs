@@ -133,7 +133,7 @@ fn main() {
         "windows" => {
             for l in [
                 "ws2_32", "iphlpapi", "ole32", "winmm", "crypt32", "advapi32", "user32", "bcrypt",
-                "dnsapi", "qwave",
+                "dnsapi", "qwave", "shell32",
             ] {
                 println!("cargo:rustc-link-lib={l}");
             }
