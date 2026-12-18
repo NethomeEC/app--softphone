@@ -885,6 +885,198 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Registros copiados'**
   String get logsCopied;
+
+  /// No description provided for @actionTransfer.
+  ///
+  /// In es, this message translates to:
+  /// **'Transferir'**
+  String get actionTransfer;
+
+  /// No description provided for @transferTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Transferir llamada'**
+  String get transferTitle;
+
+  /// No description provided for @transferHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Extensión o número'**
+  String get transferHint;
+
+  /// No description provided for @callTransferring.
+  ///
+  /// In es, this message translates to:
+  /// **'Transfiriendo a {number}…'**
+  String callTransferring(String number);
+
+  /// No description provided for @callTransferred.
+  ///
+  /// In es, this message translates to:
+  /// **'Transferida a {number}'**
+  String callTransferred(String number);
+
+  /// No description provided for @transferFailed.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo transferir ({reason})'**
+  String transferFailed(String reason);
+
+  /// No description provided for @tabContacts.
+  ///
+  /// In es, this message translates to:
+  /// **'Contactos'**
+  String get tabContacts;
+
+  /// No description provided for @contactsSearch.
+  ///
+  /// In es, this message translates to:
+  /// **'Buscar contactos'**
+  String get contactsSearch;
+
+  /// No description provided for @contactsEmpty.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay contactos'**
+  String get contactsEmpty;
+
+  /// No description provided for @contactsNoResults.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin resultados'**
+  String get contactsNoResults;
+
+  /// No description provided for @contactsFavorites.
+  ///
+  /// In es, this message translates to:
+  /// **'Favoritos'**
+  String get contactsFavorites;
+
+  /// No description provided for @contactsAll.
+  ///
+  /// In es, this message translates to:
+  /// **'Todos'**
+  String get contactsAll;
+
+  /// No description provided for @contactAdd.
+  ///
+  /// In es, this message translates to:
+  /// **'Nuevo contacto'**
+  String get contactAdd;
+
+  /// No description provided for @contactEdit.
+  ///
+  /// In es, this message translates to:
+  /// **'Editar contacto'**
+  String get contactEdit;
+
+  /// No description provided for @contactName.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre'**
+  String get contactName;
+
+  /// No description provided for @contactNumber.
+  ///
+  /// In es, this message translates to:
+  /// **'Número o extensión'**
+  String get contactNumber;
+
+  /// No description provided for @contactAddNumber.
+  ///
+  /// In es, this message translates to:
+  /// **'Añadir número'**
+  String get contactAddNumber;
+
+  /// No description provided for @contactNameRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Escribe un nombre'**
+  String get contactNameRequired;
+
+  /// No description provided for @contactNumberRequired.
+  ///
+  /// In es, this message translates to:
+  /// **'Añade al menos un número'**
+  String get contactNumberRequired;
+
+  /// No description provided for @contactDeleteTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar contacto?'**
+  String get contactDeleteTitle;
+
+  /// No description provided for @contactDeleteBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se eliminará {name} de LibreVoice.'**
+  String contactDeleteBody(String name);
+
+  /// No description provided for @contactFavoriteAdd.
+  ///
+  /// In es, this message translates to:
+  /// **'Añadir a favoritos'**
+  String get contactFavoriteAdd;
+
+  /// No description provided for @contactFavoriteRemove.
+  ///
+  /// In es, this message translates to:
+  /// **'Quitar de favoritos'**
+  String get contactFavoriteRemove;
+
+  /// No description provided for @contactAddToContacts.
+  ///
+  /// In es, this message translates to:
+  /// **'Añadir a contactos'**
+  String get contactAddToContacts;
+
+  /// No description provided for @contactFromDevice.
+  ///
+  /// In es, this message translates to:
+  /// **'Del dispositivo'**
+  String get contactFromDevice;
+
+  /// No description provided for @contactsDeviceTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Contactos del dispositivo'**
+  String get contactsDeviceTitle;
+
+  /// No description provided for @contactsDeviceBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Muestra los contactos del sistema. Se leen sólo en este dispositivo y nunca se envían a ningún sitio.'**
+  String get contactsDeviceBody;
+
+  /// No description provided for @contactsDeviceAllow.
+  ///
+  /// In es, this message translates to:
+  /// **'Permitir'**
+  String get contactsDeviceAllow;
+
+  /// No description provided for @contactsDeviceDenied.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin permiso para leer los contactos. Actívalo en los ajustes del sistema.'**
+  String get contactsDeviceDenied;
+
+  /// No description provided for @contactPickNumber.
+  ///
+  /// In es, this message translates to:
+  /// **'Llamar a {name}'**
+  String contactPickNumber(String name);
+
+  /// No description provided for @save.
+  ///
+  /// In es, this message translates to:
+  /// **'Guardar'**
+  String get save;
+
+  /// No description provided for @edit.
+  ///
+  /// In es, this message translates to:
+  /// **'Editar'**
+  String get edit;
 }
 
 class _AppLocalizationsDelegate

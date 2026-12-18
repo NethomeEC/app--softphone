@@ -66,7 +66,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 2039486820;
+  int get rustContentHash => 1095150026;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
     stem: 'softphone_ffi',
@@ -99,6 +99,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSoftphoneRemoveAccount();
 
+  Future<void> crateApiSoftphoneRingStart();
+
+  Future<void> crateApiSoftphoneRingStop();
+
   Future<void> crateApiSoftphoneSendDtmf({required int callId, required String digits});
 
   Future<void> crateApiSoftphoneSetAudioDevices({required int capture, required int playback});
@@ -112,6 +116,8 @@ abstract class RustLibApi extends BaseApi {
   Stream<SipEvent> crateApiSoftphoneStartEngine({required int logLevel, String? caFile});
 
   Future<void> crateApiSoftphoneStopEngine();
+
+  Future<void> crateApiSoftphoneTransferCall({required int callId, required String destination});
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -368,6 +374,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "remove_account", argNames: []);
 
   @override
+  Future<void> crateApiSoftphoneRingStart() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSoftphoneRingStartConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSoftphoneRingStartConstMeta =>
+      const TaskConstMeta(debugName: "ring_start", argNames: []);
+
+  @override
+  Future<void> crateApiSoftphoneRingStop() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSoftphoneRingStopConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSoftphoneRingStopConstMeta =>
+      const TaskConstMeta(debugName: "ring_stop", argNames: []);
+
+  @override
   Future<void> crateApiSoftphoneSendDtmf({required int callId, required String digits}) {
     return handler.executeNormal(
       NormalTask(
@@ -375,7 +425,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_32(callId, serializer);
           sse_encode_String(digits, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -399,7 +449,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_32(capture, serializer);
           sse_encode_i_32(playback, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -422,7 +472,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_String(servers, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -446,7 +496,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_32(callId, serializer);
           sse_encode_bool(hold, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -470,7 +520,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_i_32(callId, serializer);
           sse_encode_bool(mute, serializer);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18, port: port_);
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -497,7 +547,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             sse_encode_u_8(logLevel, serializer);
             sse_encode_opt_String(caFile, serializer);
             sse_encode_StreamSink_sip_event_Sse(sink, serializer);
-            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17, port: port_);
+            pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19, port: port_);
           },
           codec: SseCodec(
             decodeSuccessData: sse_decode_unit,
@@ -521,7 +571,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18, port: port_);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: null),
         constMeta: kCrateApiSoftphoneStopEngineConstMeta,
@@ -533,6 +583,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiSoftphoneStopEngineConstMeta =>
       const TaskConstMeta(debugName: "stop_engine", argNames: []);
+
+  @override
+  Future<void> crateApiSoftphoneTransferCall({required int callId, required String destination}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(callId, serializer);
+          sse_encode_String(destination, serializer);
+          pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21, port: port_);
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSoftphoneTransferCallConstMeta,
+        argValues: [callId, destination],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSoftphoneTransferCallConstMeta =>
+      const TaskConstMeta(debugName: "transfer_call", argNames: ["callId", "destination"]);
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -681,6 +755,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 5:
         return SipEvent_Log(level: dco_decode_u_8(raw[1]), message: dco_decode_String(raw[2]));
+      case 6:
+        return SipEvent_TransferFailed(
+          callId: dco_decode_i_32(raw[1]),
+          code: dco_decode_u_16(raw[2]),
+          reason: dco_decode_String(raw[3]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -910,6 +990,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_level = sse_decode_u_8(deserializer);
         var var_message = sse_decode_String(deserializer);
         return SipEvent_Log(level: var_level, message: var_message);
+      case 6:
+        var var_callId = sse_decode_i_32(deserializer);
+        var var_code = sse_decode_u_16(deserializer);
+        var var_reason = sse_decode_String(deserializer);
+        return SipEvent_TransferFailed(callId: var_callId, code: var_code, reason: var_reason);
       default:
         throw UnimplementedError('');
     }
@@ -1123,6 +1208,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(5, serializer);
         sse_encode_u_8(level, serializer);
         sse_encode_String(message, serializer);
+      case SipEvent_TransferFailed(callId: final callId, code: final code, reason: final reason):
+        sse_encode_i_32(6, serializer);
+        sse_encode_i_32(callId, serializer);
+        sse_encode_u_16(code, serializer);
+        sse_encode_String(reason, serializer);
     }
   }
 

@@ -1,14 +1,18 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
+import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart';
 
+import '../l10n/gen/app_localizations.dart';
 import '../src/rust/api/softphone.dart' as sip;
 import 'account_store.dart';
 import 'app_settings.dart';
 import 'call_history.dart';
 import 'call_integration.dart';
 import 'certificates.dart';
+import 'contacts.dart';
 import 'platform_support.dart';
 
 /// Estado de una llamada (una sola a la vez por ahora).
@@ -39,6 +43,12 @@ class CallInfo {
   /// Código y razón SIP del final (vacío si fue normal).
   int endCode = 0;
   String endReason = '';
+
+  /// Transferencia ciega en curso (destino), la que terminó la llamada, o el motivo del último
+  /// intento fallido.
+  String? transferringTo;
+  String? transferredTo;
+  String? transferError;
 
   bool get ended => status == sip.CallStatus.disconnected;
   bool get ringing =>
@@ -73,17 +83,22 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     CertificateStore? certificates,
     CallIntegration? integration,
     AppSettings? settings,
+    ContactBook? contacts,
   }) : store = store ?? AccountStore(),
        historyStore = history ?? CallHistoryStore(),
        certificateStore = certificates ?? CertificateStore(),
        integration = integration ?? CallIntegration(),
-       settings = settings ?? AppSettings();
+       settings = settings ?? AppSettings(),
+       contacts = contacts ?? ContactBook();
 
   final AccountStore store;
   final CallHistoryStore historyStore;
   final CertificateStore certificateStore;
   final CallIntegration integration;
   final AppSettings settings;
+
+  /// Agenda propia y del sistema; da nombre a los números en llamadas e historial.
+  final ContactBook contacts;
 
   /// Historial local, más reciente primero.
   List<CallRecord> history = [];
@@ -129,6 +144,7 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     } catch (e) {
       _log('ERROR call history: $e');
     }
+    await contacts.load();
     await integration.init(this);
     if (!await _startEngine()) return;
     if (settings.inputDevice != null || settings.outputDevice != null) {
@@ -279,7 +295,7 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     try {
       final number = destination.trim();
       final id = await sip.makeCall(destination: number);
-      call = CallInfo(id: id, number: number, incoming: false);
+      call = CallInfo(id: id, number: number, name: contacts.lookup(number)?.name, incoming: false);
       audioRoutes = const AudioRouteState();
       notifyListeners();
       unawaited(integration.reportOutgoing(id, number));
@@ -291,6 +307,7 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
 
   Future<void> answer() => _onCall((c) async {
     if (!c.ringing) return;
+    await _stopRinging(); // libera la salida de audio antes de abrir la de la llamada
     if (!await ensureMicrophonePermission()) {
       _log('ERROR microphone permission denied: rejecting call');
       c.endedLocally = true;
@@ -325,6 +342,27 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     c.held = hold;
     if (report) unawaited(integration.reportHold(c.id, hold));
   });
+
+  /// Transferencia ciega a [destination]. Devuelve el error si no se pudo pedir (destino no
+  /// válido, sin llamada…); el resultado llega después (la llamada termina o `transferError`).
+  Future<String?> transfer(String destination) async {
+    final c = call;
+    final number = destination.trim();
+    if (c == null || c.ended || c.status != sip.CallStatus.confirmed || number.isEmpty) {
+      return null;
+    }
+    try {
+      c.transferError = null;
+      c.transferringTo = number;
+      notifyListeners();
+      await sip.transferCall(callId: c.id, destination: number);
+      return null;
+    } catch (e) {
+      c.transferringTo = null;
+      notifyListeners();
+      return _errorText(e);
+    }
+  }
 
   Future<void> dtmf(String digits) => _onCall((c) => sip.sendDtmf(callId: c.id, digits: digits));
 
@@ -456,20 +494,33 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
           return;
         }
         final (number, uriName) = parseRemote(remote);
-        final name = remoteName.trim().isNotEmpty ? remoteName.trim() : uriName;
+        final name =
+            contacts.lookup(number)?.name ??
+            (remoteName.trim().isNotEmpty ? remoteName.trim() : uriName);
         call = CallInfo(id: callId, number: number, name: name, incoming: true)
           ..status = sip.CallStatus.incoming;
         audioRoutes = const AudioRouteState();
-        unawaited(integration.reportIncoming(callId, number, name));
+        _startRinging();
+        final l = _strings;
+        unawaited(
+          integration.reportIncoming(
+            callId,
+            number,
+            name,
+            labels: {'title': l.callIncoming, 'answer': l.actionAnswer, 'decline': l.actionReject},
+          ),
+        );
       case sip.SipEvent_CallState(:final callId, :final state, :final code, :final reason):
         final c = call;
         if (c == null || c.id != callId) return;
         c.status = state;
+        if (!c.ringing) _stopRinging();
         if (state == sip.CallStatus.confirmed && c.connectedAt == null) {
           c.connectedAt = DateTime.now();
           unawaited(integration.reportConnected(callId));
         }
         if (state == sip.CallStatus.disconnected) {
+          if (c.transferringTo != null) c.transferredTo = c.transferringTo;
           c.endCode = code;
           c.endReason = reason;
           final result = _record(c, code, reason);
@@ -482,6 +533,12 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
             }),
           );
         }
+      case sip.SipEvent_TransferFailed(:final callId, :final code, :final reason):
+        final c = call;
+        if (c == null || c.id != callId) return;
+        _log('transfer failed: $code $reason');
+        c.transferringTo = null;
+        c.transferError = reason.isNotEmpty ? reason : '$code';
       case sip.SipEvent_CallMedia(:final callId, :final state, :final secure):
         final c = call;
         if (c == null || c.id != callId) return;
@@ -491,7 +548,33 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     notifyListeners();
   }
 
-  // ---------- acciones del sistema (CallKit / ConnectionService) ----------
+  // ---------- timbre (escritorio; en móvil suena el sistema) ----------
+
+  static final bool _ringsInApp = !kIsWeb && !(Platform.isAndroid || Platform.isIOS);
+  bool _ringing = false;
+
+  void _startRinging() {
+    if (!_ringsInApp || _ringing) return;
+    _ringing = true;
+    unawaited(_guard(sip.ringStart));
+  }
+
+  Future<void> _stopRinging() async {
+    if (!_ringing) return;
+    _ringing = false;
+    await _guard(sip.ringStop);
+  }
+
+  /// Textos en el idioma de la app, para avisos que se muestran fuera de la interfaz.
+  AppLocalizations get _strings {
+    final wanted = settings.locale ?? PlatformDispatcher.instance.locale;
+    final code = AppLocalizations.supportedLocales.any((l) => l.languageCode == wanted.languageCode)
+        ? wanted.languageCode
+        : 'en';
+    return lookupAppLocalizations(Locale(code));
+  }
+
+  // ---------- acciones del sistema (CallKit / ConnectionService / notificaciones) ----------
 
   bool _isCurrent(int callId) => call != null && call!.id == callId && !call!.ended;
 

@@ -70,8 +70,10 @@ Comandos:
   hangup          colgar            reject          rechazar entrante
   hold | unhold   espera            mute | unmute   micrófono
   dtmf <dígitos>  enviar DTMF       devices         dispositivos de audio
+  transfer <número> transferir (ciega)
   audio <in> <out> elegir dispositivos (índices; -1 = defecto)
   reregister      re-registrar      help            ayuda
+  ring | stopring probar el timbre
   quit            salir";
 
 fn main() {
@@ -188,7 +190,10 @@ fn command(
         "mute" => engine.set_mute(call()?, true)?,
         "unmute" => engine.set_mute(call()?, false)?,
         "dtmf" => engine.send_dtmf(call()?, arg.ok_or("uso: dtmf <dígitos>")?)?,
+        "transfer" => engine.transfer(account, call()?, arg.ok_or("uso: transfer <número>")?)?,
         "reregister" => engine.set_registration(account, true)?,
+        "ring" => engine.ring_start()?,
+        "stopring" => engine.ring_stop()?,
         "devices" => {
             for d in engine.audio_devices()? {
                 println!(
@@ -254,6 +259,9 @@ fn print_event(ev: &Event, log_level: u8) {
                 .map(|e| format!(" — certificado rechazado: {e}"))
                 .unwrap_or_default()
         ),
+        Event::TransferFailed { call, code, reason } => {
+            println!("* transferencia fallida ({}): {code} {reason}", call.0)
+        }
     }
     print!("> ");
     let _ = io::stdout().flush();

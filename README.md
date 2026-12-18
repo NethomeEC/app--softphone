@@ -14,10 +14,13 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 - Transporte **UDP, TCP o TLS**. Con TLS el certificado del servidor se verifica siempre.
 - Cifrado del audio **SRTP** (SDES) obligatorio, opcional o desactivado. Cada llamada muestra si el audio va cifrado.
 - Llamar, contestar, rechazar, colgar, silenciar, espera y teclado DTMF (RFC 4733 con SIP INFO como alternativa).
+- **Transferencia ciega** de llamadas (REFER).
 - **Historial de llamadas** local: perdidas, entrantes y salientes, con duración; tocar una entrada vuelve a llamar.
+- **Contactos**: agenda propia con favoritos y, si lo permites, los contactos del teléfono o del Mac (sólo lectura, nunca salen del dispositivo). Búsqueda, sugerencias al marcar y nombre del contacto en las llamadas y el historial.
 - **Pantalla de llamada del sistema**: CallKit en iPhone/iPad y ConnectionService en Android (llamadas en Recientes, Bluetooth, coche, reloj).
 - **Recibir llamadas en segundo plano en Android** (con una notificación permanente que puedes desactivar). En iPhone/iPad, de momento, sólo con la app abierta.
 - **Altavoz, Bluetooth y auriculares** en móvil; elección de micrófono y salida en escritorio.
+- **Aviso de llamada entrante en escritorio**: timbre propio y, en macOS, notificación con Contestar/Rechazar y la ventana al frente aunque esté minimizada.
 - **Certificados propios**: importa la CA de tu centralita si usa un certificado autofirmado, sin desactivar la verificación TLS.
 - Codecs Opus y G.711 (PCMU/PCMA).
 - Cancelación de eco del sistema en iPhone/iPad y Android.
@@ -95,8 +98,8 @@ Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.
 
 **Después**
 - Notificaciones push en iPhone/iPad para recibir llamadas con la app cerrada.
-- Varias cuentas, contactos del sistema y favoritos.
-- Transferencia, segunda llamada y conferencia a tres.
+- Varias cuentas.
+- Transferencia atendida, segunda llamada y conferencia a tres.
 - Buzón de voz (MWI), G.722 y orden de codecs.
 - Aprovisionamiento por código QR.
 - Windows y Linux; integración de escritorio (bandeja, notificaciones, enlaces `sip:`/`tel:`).

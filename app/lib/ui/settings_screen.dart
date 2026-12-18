@@ -88,6 +88,22 @@ class SettingsScreen extends StatelessWidget {
                       value: controller.settings.background,
                       onChanged: controller.setBackground,
                     ),
+                  if (controller.contacts.device.supported)
+                    ListenableBuilder(
+                      listenable: controller.contacts,
+                      builder: (context, _) => SwitchListTile(
+                        secondary: const Icon(Icons.contacts_outlined),
+                        title: Text(l.contactsDeviceTitle),
+                        subtitle: Text(l.contactsDeviceBody),
+                        value: controller.contacts.deviceEnabled,
+                        onChanged: (v) async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          if (!await controller.contacts.setDeviceEnabled(v)) {
+                            messenger.showSnackBar(SnackBar(content: Text(l.contactsDeviceDenied)));
+                          }
+                        },
+                      ),
+                    ),
                   ListTile(
                     leading: const Icon(Icons.language),
                     title: Text(l.settingsLanguage),

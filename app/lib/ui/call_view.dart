@@ -37,6 +37,8 @@ class _CallViewState extends State<CallView> {
   }
 
   String _statusText(AppLocalizations l, CallInfo c) {
+    if (c.ended && c.transferredTo != null) return l.callTransferred(c.transferredTo!);
+    if (c.transferringTo != null && !c.ended) return l.callTransferring(c.transferringTo!);
     if (c.ended) {
       final reason = c.endCode >= 300 ? '${c.endCode} ${c.endReason}'.trim() : '';
       return reason.isEmpty ? l.callEnded : l.callEndedReason(reason);
@@ -98,6 +100,20 @@ class _CallViewState extends State<CallView> {
     if (picked != null) await widget.controller.setAudioRoute(picked);
   }
 
+  Future<void> _transfer(BuildContext context) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final dest = await showDialog<String>(
+      context: context,
+      builder: (context) => const _TransferDialog(),
+    );
+    if (dest == null || dest.trim().isEmpty) return;
+    final error = await widget.controller.transfer(dest);
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(l.transferFailed(error))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -117,6 +133,15 @@ class _CallViewState extends State<CallView> {
           Text(c.remote, style: text.headlineSmall, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(_statusText(l, c), style: text.titleMedium, textAlign: TextAlign.center),
+          if (c.transferError != null && !c.ended)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l.transferFailed(c.transferError!),
+                style: text.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+                textAlign: TextAlign.center,
+              ),
+            ),
           const SizedBox(height: 8),
           if (c.media != MediaStatus.none)
             Chip(
@@ -169,6 +194,12 @@ class _CallViewState extends State<CallView> {
                   on: _showKeypad,
                   onTap: active ? () => setState(() => _showKeypad = !_showKeypad) : null,
                 ),
+                _Toggle(
+                  icon: Icons.phone_forwarded,
+                  label: l.actionTransfer,
+                  on: c.transferringTo != null,
+                  onTap: active && c.transferringTo == null ? () => _transfer(context) : null,
+                ),
               ],
             ),
           const SizedBox(height: 24),
@@ -205,6 +236,51 @@ class _CallViewState extends State<CallView> {
           const SizedBox(height: 16),
         ],
       ),
+    );
+  }
+}
+
+/// Pide el destino de la transferencia ciega.
+class _TransferDialog extends StatefulWidget {
+  const _TransferDialog();
+
+  @override
+  State<_TransferDialog> createState() => _TransferDialogState();
+}
+
+class _TransferDialogState extends State<_TransferDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop(_text.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l.transferTitle),
+      content: TextField(
+        controller: _text,
+        autofocus: true,
+        keyboardType: TextInputType.phone,
+        decoration: InputDecoration(hintText: l.transferHint),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l.cancel)),
+        ListenableBuilder(
+          listenable: _text,
+          builder: (context, _) => FilledButton(
+            onPressed: _text.text.trim().isEmpty ? null : _submit,
+            child: Text(l.actionTransfer),
+          ),
+        ),
+      ],
     );
   }
 }

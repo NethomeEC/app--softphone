@@ -1,5 +1,7 @@
 // Llamada entrante de extremo a extremo contra el registrar local de scripts/testing.
 // Lo lanza scripts/test-android-incoming.sh, que pasa la CA de prueba en FAKE_PBX_CA.
+// Con FAKE_PBX_TRANSFER=true contesta y prueba la transferencia ciega (el registrar debe
+// colgar tarde: --bye-after 30).
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +19,7 @@ import 'test_stores.dart';
 const _ca = String.fromEnvironment('FAKE_PBX_CA');
 const _port = int.fromEnvironment('FAKE_PBX_PORT', defaultValue: 5073);
 const _answer = bool.fromEnvironment('FAKE_PBX_ANSWER');
+const _transfer = bool.fromEnvironment('FAKE_PBX_TRANSFER');
 
 Future<void> _until(WidgetTester tester, bool Function() done, {int seconds = 20}) async {
   for (var i = 0; i < seconds * 10 && !done(); i++) {
@@ -29,7 +32,9 @@ void main() {
   setUpAll(() async => await RustLib.init());
 
   testWidgets(
-    _answer
+    _transfer
+        ? 'contesta y transfiere (primero a un destino que falla)'
+        : _answer
         ? 'contesta, usa el altavoz y el otro extremo cuelga'
         : 'recibe una llamada entrante y la rechaza',
     (tester) async {
@@ -59,7 +64,28 @@ void main() {
 
       // Tiempo para que el script compruebe Telecom y la notificación.
       debugPrint('LIBREVOICE-RINGING');
-      await tester.pump(const Duration(seconds: _answer ? 3 : 8));
+      await tester.pump(const Duration(seconds: _answer || _transfer ? 3 : 8));
+
+      if (_transfer) {
+        await controller.answer();
+        await _until(tester, () => controller.call?.connectedAt != null, seconds: 10);
+        expect(controller.call!.connectedAt, isNotNull);
+
+        // La centralita de prueba contesta 404 al destino "404": la llamada sigue.
+        expect(await controller.transfer('404'), isNull);
+        await _until(tester, () => controller.call?.transferError != null, seconds: 10);
+        expect(controller.call!.transferError, contains('404'));
+        expect(controller.call!.ended, isFalse);
+        expect(controller.call!.transferringTo, isNull);
+
+        expect(await controller.transfer('1003'), isNull);
+        await _until(tester, () => controller.call?.ended ?? false, seconds: 10);
+        expect(controller.call!.transferredTo, '1003');
+        expect(controller.history.first.result, CallResult.answered);
+        debugPrint('LIBREVOICE-TRANSFERRED');
+        await controller.logout();
+        return;
+      }
 
       if (!_answer) {
         await controller.reject();

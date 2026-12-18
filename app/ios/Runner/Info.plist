@@ -37,6 +37,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>El micrófono se usa para las llamadas.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Los contactos se muestran para llamarlos y dar nombre a las llamadas. Se leen sólo en este dispositivo.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

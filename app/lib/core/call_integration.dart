@@ -45,12 +45,14 @@ abstract interface class SystemCallListener {
   void onNetworkChanged(List<String> dnsServers);
 }
 
-/// Puente con la integración nativa de llamadas: ConnectionService (Android) y CallKit (iOS).
-/// En escritorio no hace nada.
+/// Puente con la integración nativa de llamadas: ConnectionService (Android), CallKit (iOS)
+/// y, en macOS, notificación de llamada entrante y ventana al frente. En Windows/Linux no hace
+/// nada todavía.
 class CallIntegration {
   CallIntegration({MethodChannel? channel, bool? supported})
     : _channel = channel ?? const MethodChannel('librevoice/system'),
-      supported = supported ?? (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
+      supported =
+          supported ?? (!kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS));
 
   final MethodChannel _channel;
   final bool supported;
@@ -108,9 +110,19 @@ class CallIntegration {
     }
   }
 
-  /// Llamada entrante: el sistema muestra su pantalla y hace sonar el timbre.
-  Future<void> reportIncoming(int callId, String number, String? name) =>
-      _invoke('reportIncoming', {'callId': callId, 'number': number, 'name': name});
+  /// Llamada entrante: el sistema muestra su pantalla y hace sonar el timbre (móvil) o un aviso
+  /// (macOS). [labels]: textos traducidos para el aviso (`title`, `answer`, `decline`).
+  Future<void> reportIncoming(
+    int callId,
+    String number,
+    String? name, {
+    Map<String, String> labels = const {},
+  }) => _invoke('reportIncoming', {
+    'callId': callId,
+    'number': number,
+    'name': name,
+    'labels': labels,
+  });
 
   /// Llamada saliente ya iniciada en el motor SIP.
   Future<void> reportOutgoing(int callId, String number) =>

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/call_history.dart';
+import '../core/contacts.dart';
 import '../core/softphone_controller.dart';
 import '../l10n/gen/app_localizations.dart';
+import 'contacts_screen.dart' show editContact;
 
 /// Historial local de llamadas. Tocar una entrada vuelve a llamar.
 class Recents extends StatelessWidget {
@@ -35,6 +37,7 @@ class Recents extends StatelessWidget {
     }
     final now = DateTime.now();
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final book = controller.contacts;
     return ListView.builder(
       itemCount: history.length,
       itemBuilder: (context, i) {
@@ -51,6 +54,8 @@ class Recents extends StatelessWidget {
           onDismissed: (_) => controller.deleteHistoryEntry(r),
           child: _RecordTile(
             record: r,
+            contact: book.lookup(r.number),
+            onAddContact: () => editContact(context, book, number: r.number),
             when: formatWhen(r.startedAt, now, locale, l.yesterday),
             onCall: () => onCall(r.number),
           ),
@@ -61,9 +66,19 @@ class Recents extends StatelessWidget {
 }
 
 class _RecordTile extends StatelessWidget {
-  const _RecordTile({required this.record, required this.when, required this.onCall});
+  const _RecordTile({
+    required this.record,
+    required this.contact,
+    required this.onAddContact,
+    required this.when,
+    required this.onCall,
+  });
 
   final CallRecord record;
+
+  /// Contacto con este número, si lo hay (su nombre manda sobre el que envió la red).
+  final Contact? contact;
+  final VoidCallback onAddContact;
   final String when;
   final VoidCallback onCall;
 
@@ -80,15 +95,17 @@ class _RecordTile extends StatelessWidget {
       (CallDirection.outgoing, CallResult.cancelled) => (Icons.call_made, l.historyCancelled),
       (CallDirection.outgoing, _) => (Icons.call_missed_outgoing, l.historyNotAnswered),
     };
+    final name = contact?.name ?? record.name;
+    final hasName = name != null && name.isNotEmpty;
     final details = [
       label,
       if (record.duration > Duration.zero) formatDuration(record.duration),
-      if (record.name != null && record.name!.isNotEmpty) record.number,
+      if (hasName) record.number,
     ].join(' · ');
     return ListTile(
       leading: Icon(icon, color: missed ? scheme.error : null, semanticLabel: label),
       title: Text(
-        record.displayName,
+        hasName ? name : record.number,
         style: missed ? TextStyle(color: scheme.error) : null,
         overflow: TextOverflow.ellipsis,
       ),
@@ -102,6 +119,12 @@ class _RecordTile extends StatelessWidget {
               child: Icon(Icons.lock_outline, size: 16, semanticLabel: l.historyEncrypted),
             ),
           Text(when),
+          if (contact == null)
+            IconButton(
+              tooltip: l.contactAddToContacts,
+              icon: const Icon(Icons.person_add_alt_outlined),
+              onPressed: onAddContact,
+            ),
         ],
       ),
       onTap: onCall,

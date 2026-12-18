@@ -199,6 +199,12 @@ pub enum Event {
         level: u8,
         message: String,
     },
+    /// La transferencia no se completó; la llamada sigue activa.
+    TransferFailed {
+        call: CallId,
+        code: u16,
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -351,6 +357,22 @@ impl Engine {
         check(unsafe { ffi::sp_call_dtmf(call.0, d.as_ptr()) })
     }
 
+    /// Transferencia ciega: pide al otro extremo que llame a `dest` (mismas reglas que
+    /// [`Engine::make_call`]). Si sale bien la llamada termina; si no, llega
+    /// [`Event::TransferFailed`].
+    pub fn transfer(&self, account: AccountId, call: CallId, dest: &str) -> Result<()> {
+        let host = self
+            .accounts
+            .lock()
+            .unwrap()
+            .get(&account)
+            .cloned()
+            .ok_or(Error::UnknownAccount(account.0))?;
+        let uri = cstring(&sip::dial_uri(dest, &host)?)?;
+        // SAFETY: `uri` vive durante la llamada.
+        check(unsafe { ffi::sp_call_transfer(call.0, uri.as_ptr()) })
+    }
+
     /// Añade certificados de CA (PEM) a los de confianza de TLS. Sólo afecta a conexiones
     /// nuevas; para quitar una CA hay que reiniciar el motor con otro bundle.
     pub fn add_trusted_ca(&self, pem: &str) -> Result<()> {
@@ -381,6 +403,17 @@ impl Engine {
     pub fn network_changed(&self) -> Result<()> {
         // SAFETY: llamada FFI sin punteros.
         check(unsafe { ffi::sp_network_changed() })
+    }
+
+    /// Hace sonar el timbre de llamada entrante hasta [`Engine::ring_stop`] (escritorio).
+    pub fn ring_start(&self) -> Result<()> {
+        // SAFETY: llamada FFI sin punteros.
+        check(unsafe { ffi::sp_ring_start() })
+    }
+
+    pub fn ring_stop(&self) -> Result<()> {
+        // SAFETY: llamada FFI sin punteros.
+        check(unsafe { ffi::sp_ring_stop() })
     }
 
     pub fn hangup_all(&self) {
@@ -550,6 +583,11 @@ fn convert(ev: &ffi::sp_event, text: String, text2: String) -> Option<Event> {
             connected: ev.state == 1,
             host: text,
             tls_error: Some(text2).filter(|s| !s.is_empty()),
+        },
+        ffi::SP_EV_TRANSFER_FAILED => Event::TransferFailed {
+            call: CallId(ev.call_id),
+            code,
+            reason: text,
         },
         ffi::SP_EV_LOG => Event::Log {
             level: u8::try_from(ev.code).unwrap_or(0),

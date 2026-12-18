@@ -3,8 +3,11 @@
 Responde a REGISTER con 401 (Digest) y luego 200 OK, como Asterisk, y a continuación envía
 un OPTIONS al contacto registrado. Imprime "OPTIONS-REPLY <código>" con la respuesta del
 cliente. Con --invite, 3 s después del registro llama al cliente (INVITE con audio PCMU sin
-cifrar) e imprime "INVITE-REPLY <código>" por cada respuesta.
-Uso: python3 fake_registrar.py <cert.pem> <key.pem> <puerto> [--invite]
+cifrar) e imprime "INVITE-REPLY <código>" por cada respuesta; si se contesta, cuelga (BYE)
+a los --bye-after segundos (5 por defecto).
+REFER (transferencia ciega): responde 202 y notifica el resultado como Asterisk: 404 si el
+destino es "404", 200 en otro caso. Imprime "REFER-TO <uri>" y "NOTIFY-REPLY <código>".
+Uso: python3 fake_registrar.py <cert.pem> <key.pem> <puerto> [--invite] [--bye-after N]
 """
 import re
 import socket
@@ -33,6 +36,20 @@ def reply(h, code, reason, extra=""):
 
 
 INVITE_DELAY = 3.0
+BYE_AFTER = float(sys.argv[sys.argv.index("--bye-after") + 1]) if "--bye-after" in sys.argv else 5.0
+
+
+def notify_refer(conn, h, port, n, frag, final, fallback):
+    """NOTIFY en el diálogo de la llamada con el sipfrag del resultado del REFER."""
+    m = re.search(r"<(sip:[^>]+)>", h.get("contact", [""])[0])
+    target = m.group(1) if m else fallback
+    body = f"{frag}\r\n"
+    state = "terminated;reason=noresource" if final else "active;expires=60"
+    conn.send((f"NOTIFY {target} SIP/2.0\r\nVia: SIP/2.0/TLS 127.0.0.1:{port};rport;branch=z9hG4bKntf{n}\r\n"
+               f"From: {h['to'][0]}\r\nTo: {h['from'][0]}\r\nCall-ID: {h['call-id'][0]}\r\n"
+               f"CSeq: {10 + n} NOTIFY\r\nEvent: refer\r\nSubscription-State: {state}\r\n"
+               f"Contact: <sip:1002@127.0.0.1:{port};transport=tls>\r\nMax-Forwards: 70\r\n"
+               f"Content-Type: message/sipfrag;version=2.0\r\nContent-Length: {len(body)}\r\n\r\n{body}").encode())
 
 
 def invite(conn, uri, port):
@@ -100,7 +117,7 @@ def handle(conn, port):
 
                     def bye(target=target, common=common):
                         import time
-                        time.sleep(5)
+                        time.sleep(BYE_AFTER)
                         conn.send((f"BYE {target} SIP/2.0\r\nVia: SIP/2.0/TLS 127.0.0.1:{port};rport;branch=z9hG4bKbye1\r\n"
                                    f"CSeq: 2 BYE\r\n{common}").encode())
                         print("SENT-BYE", flush=True)
@@ -110,6 +127,19 @@ def handle(conn, port):
                                f"Via: SIP/2.0/TLS 127.0.0.1:{port};rport;branch=z9hG4bKinv1\r\n"
                                f"From: {h['from'][0]}\r\nTo: {h['to'][0]}\r\nCall-ID: {h['call-id'][0]}\r\n"
                                "CSeq: 1 ACK\r\nMax-Forwards: 70\r\nContent-Length: 0\r\n\r\n").encode())
+            elif start.startswith("REFER"):
+                refer_to = h.get("refer-to", [""])[0]
+                print("REFER-TO", refer_to, flush=True)
+                conn.send(reply(h, 202, "Accepted"))
+                notifies = getattr(handle, "notifies", 0)
+                handle.notifies = notifies + 2
+                notify_refer(conn, h, port, notifies + 1, "SIP/2.0 100 Trying", False, uri)
+                if re.search(r"sip:404@", refer_to):
+                    notify_refer(conn, h, port, notifies + 2, "SIP/2.0 404 Not Found", True, uri)
+                else:
+                    notify_refer(conn, h, port, notifies + 2, "SIP/2.0 200 OK", True, uri)
+            elif start.startswith("SIP/2.0") and "NOTIFY" in h.get("cseq", [""])[0]:
+                print("NOTIFY-REPLY", start.split()[1], flush=True)
             elif start.startswith(("ACK", "BYE", "CANCEL")):
                 print("RX-REQUEST", start.split()[0], flush=True)
 

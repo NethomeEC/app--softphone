@@ -442,4 +442,112 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get logsCopied => 'Registros copiados';
+
+  @override
+  String get actionTransfer => 'Transferir';
+
+  @override
+  String get transferTitle => 'Transferir chamada';
+
+  @override
+  String get transferHint => 'Ramal ou número';
+
+  @override
+  String callTransferring(String number) {
+    return 'Transferindo para $number…';
+  }
+
+  @override
+  String callTransferred(String number) {
+    return 'Transferida para $number';
+  }
+
+  @override
+  String transferFailed(String reason) {
+    return 'Não foi possível transferir ($reason)';
+  }
+
+  @override
+  String get tabContacts => 'Contatos';
+
+  @override
+  String get contactsSearch => 'Buscar contatos';
+
+  @override
+  String get contactsEmpty => 'Ainda não há contatos';
+
+  @override
+  String get contactsNoResults => 'Nenhum resultado';
+
+  @override
+  String get contactsFavorites => 'Favoritos';
+
+  @override
+  String get contactsAll => 'Todos';
+
+  @override
+  String get contactAdd => 'Novo contato';
+
+  @override
+  String get contactEdit => 'Editar contato';
+
+  @override
+  String get contactName => 'Nome';
+
+  @override
+  String get contactNumber => 'Número ou ramal';
+
+  @override
+  String get contactAddNumber => 'Adicionar número';
+
+  @override
+  String get contactNameRequired => 'Digite um nome';
+
+  @override
+  String get contactNumberRequired => 'Adicione pelo menos um número';
+
+  @override
+  String get contactDeleteTitle => 'Excluir contato?';
+
+  @override
+  String contactDeleteBody(String name) {
+    return '$name será excluído do LibreVoice.';
+  }
+
+  @override
+  String get contactFavoriteAdd => 'Adicionar aos favoritos';
+
+  @override
+  String get contactFavoriteRemove => 'Remover dos favoritos';
+
+  @override
+  String get contactAddToContacts => 'Adicionar aos contatos';
+
+  @override
+  String get contactFromDevice => 'Do dispositivo';
+
+  @override
+  String get contactsDeviceTitle => 'Contatos do dispositivo';
+
+  @override
+  String get contactsDeviceBody =>
+      'Mostra os contatos do sistema. São lidos apenas neste dispositivo e nunca são enviados a lugar nenhum.';
+
+  @override
+  String get contactsDeviceAllow => 'Permitir';
+
+  @override
+  String get contactsDeviceDenied =>
+      'Sem permissão para ler os contatos. Ative-a nas configurações do sistema.';
+
+  @override
+  String contactPickNumber(String name) {
+    return 'Ligar para $name';
+  }
+
+  @override
+  String get save => 'Salvar';
+
+  @override
+  String get edit => 'Editar';
 }

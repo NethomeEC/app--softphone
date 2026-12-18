@@ -102,6 +102,12 @@ pub enum SipEvent {
         level: u8,
         message: String,
     },
+    /// La transferencia no se completó; la llamada sigue activa.
+    TransferFailed {
+        call_id: i32,
+        code: u16,
+        reason: String,
+    },
 }
 
 pub struct AudioDeviceInfo {
@@ -225,6 +231,15 @@ pub fn network_changed() -> Result<()> {
     with_state(|s| Ok(s.engine.network_changed()?))
 }
 
+/// Timbre de llamada entrante (escritorio; en móvil suena el sistema).
+pub fn ring_start() -> Result<()> {
+    with_state(|s| Ok(s.engine.ring_start()?))
+}
+
+pub fn ring_stop() -> Result<()> {
+    with_state(|s| Ok(s.engine.ring_stop()?))
+}
+
 /// Elimina la cuenta (des-registra).
 pub fn remove_account() -> Result<()> {
     with_state(|s| {
@@ -241,6 +256,14 @@ pub fn refresh_registration() -> Result<()> {
 
 pub fn make_call(destination: String) -> Result<i32> {
     with_state(|s| Ok(s.engine.make_call(account(s)?, &destination)?.0))
+}
+
+/// Transferencia ciega de la llamada a `destination` (extensión, número o URI SIP).
+pub fn transfer_call(call_id: i32, destination: String) -> Result<()> {
+    with_state(|s| {
+        Ok(s.engine
+            .transfer(account(s)?, core::CallId(call_id), &destination)?)
+    })
 }
 
 pub fn answer_call(call_id: i32) -> Result<()> {
@@ -360,5 +383,10 @@ fn convert(ev: core::Event) -> SipEvent {
             tls_error,
         },
         E::Log { level, message } => SipEvent::Log { level, message },
+        E::TransferFailed { call, code, reason } => SipEvent::TransferFailed {
+            call_id: call.0,
+            code,
+            reason,
+        },
     }
 }

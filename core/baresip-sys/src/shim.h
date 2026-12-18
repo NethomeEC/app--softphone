@@ -25,6 +25,7 @@ enum sp_event_type {
     SP_EV_CALL_MEDIA    = 4, /* call_id, state=sp_media_state, secure=1 si SRTP activo */
     SP_EV_TRANSPORT     = 5, /* fallo TLS: state=0, text2=error de verificación del certificado */
     SP_EV_LOG           = 6, /* code=nivel (1 error .. 5 mensajes SIP), text=línea */
+    SP_EV_TRANSFER_FAILED = 7, /* call_id, code (SIP o 0), text=razón; la llamada sigue */
 };
 
 enum sp_call_state {
@@ -85,6 +86,9 @@ int  sp_call_hangup(int call_id, int code);
 int  sp_call_set_hold(int call_id, int hold);
 int  sp_call_set_mute(int call_id, int mute);
 int  sp_call_dtmf(int call_id, const char *digits);
+/* Transferencia ciega (REFER) a dest_uri. Si sale bien, la llamada termina (CALL_STATE
+ * DISCONNECTED); si no, llega SP_EV_TRANSFER_FAILED y la llamada sigue. */
+int  sp_call_transfer(int call_id, const char *dest_uri);
 void sp_hangup_all(void);
 
 /* Dispositivos de audio: lista unificada de entradas y salidas por nombre. En móvil hay
@@ -102,6 +106,11 @@ int  sp_set_dns_servers(const char *servers);
 
 /* Vuelve a crear los transportes y re-registra todas las cuentas (cambio de red). */
 int  sp_network_changed(void);
+
+/* Timbre de llamada entrante en el dispositivo de alertas (escritorio; en móvil suena el
+ * sistema). Se repite hasta sp_ring_stop. */
+int  sp_ring_start(void);
+int  sp_ring_stop(void);
 
 void sp_strerror(int status, char *buf, size_t len);
 

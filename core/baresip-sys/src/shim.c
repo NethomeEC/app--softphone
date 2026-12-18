@@ -9,6 +9,7 @@
  * nombre del host, lo hace libre). La política SRTP va en cada cuenta (mediaenc=...).
  */
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -73,6 +74,8 @@ static struct {
 	struct log logh;
 
 	char tls_err[256];   /* último error de verificación TLS (de los logs de libre) */
+
+	struct play *ring;   /* timbre de llamada entrante (escritorio) */
 
 	struct ua *accs[SP_MAX_ACC];
 	struct call_slot calls[SP_MAX_CALLS];
@@ -268,6 +271,13 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 			emit_media(s, SP_MEDIA_ERROR);
 		break;
 
+	case BEVENT_CALL_TRANSFER_FAILED:
+		s = slot_by_call(call);
+		if (s)
+			emit(SP_EV_TRANSFER_FAILED, s->acc, s->id, leading_code(txt), 0, 0, txt,
+			     NULL);
+		break;
+
 	case BEVENT_CALL_CLOSED:
 		s = slot_by_call(call);
 		if (s) {
@@ -428,6 +438,7 @@ static int setup(void)
 
 static void teardown(void)
 {
+	g.ring = mem_deref(g.ring);
 	bevent_unregister(event_handler);
 	ua_stop_all(true);
 	ua_close();
@@ -702,6 +713,17 @@ static void dtmf_handler(void *arg)
 	tmr_start(&s->dtmf_tmr, DTMF_ON_MS, dtmf_handler, s);
 }
 
+int sp_call_transfer(int call_id, const char *dest_uri)
+{
+	if (!dest_uri || !*dest_uri)
+		return EINVAL;
+	ENTER();
+	struct call_slot *s = slot_by_id(call_id);
+	if (!s)
+		LEAVE(ENOENT);
+	LEAVE(call_transfer(s->call, dest_uri));
+}
+
 int sp_call_dtmf(int call_id, const char *digits)
 {
 	if (!digits)
@@ -871,6 +893,70 @@ int sp_set_dns_servers(const char *servers)
 		return EINVAL;
 	ENTER();
 	LEAVE(net_use_nameserver(baresip_network(), srvv, n));
+}
+
+/* ---------- timbre ---------- */
+
+#define RING_SRATE 16000
+#define RING_PI 3.14159265358979323846
+
+/* Un ciclo de timbre: dos arpegios cortos (Mi5, Sol#5, Si5) con caída exponencial y un poco
+ * de segundo armónico, y silencio hasta completar 3 s. Generado aquí para no depender de
+ * archivos de sonido con licencia ajena. */
+static struct mbuf *ring_tone(void)
+{
+	static const double notes[] = {659.25, 830.61, 987.77};
+	const size_t total = RING_SRATE * 3;
+	const size_t note_len = RING_SRATE * 18 / 100;
+	struct mbuf *mb = mbuf_alloc(total * 2);
+	if (!mb)
+		return NULL;
+
+	for (size_t i = 0; i < total; i++) {
+		double v = 0;
+		for (int burst = 0; burst < 2; burst++) {
+			size_t start = (size_t)burst * RING_SRATE * 7 / 10;
+			for (int n = 0; n < 3; n++) {
+				size_t t0 = start + (size_t)n * note_len;
+				if (i < t0 || i >= t0 + note_len * 3)
+					continue;
+				double t = (double)(i - t0) / RING_SRATE;
+				double env = exp(-t * 9.0) * fmin(1.0, t * 400.0);
+				v += env * (sin(2 * RING_PI * notes[n] * t) +
+					    0.25 * sin(4 * RING_PI * notes[n] * t));
+			}
+		}
+		double x = v * 0.30;
+		if (x > 1.0)
+			x = 1.0;
+		if (x < -1.0)
+			x = -1.0;
+		(void)mbuf_write_u16(mb, (uint16_t)(int16_t)lrint(x * 32000));
+	}
+	mb->pos = 0;
+	return mb;
+}
+
+int sp_ring_start(void)
+{
+	ENTER();
+	if (g.ring)
+		LEAVE(0);
+	struct mbuf *mb = ring_tone();
+	if (!mb)
+		LEAVE(ENOMEM);
+	struct config_audio *a = &conf_config()->audio;
+	int err = play_tone(&g.ring, baresip_player(), mb, RING_SRATE, 1, -1, a->alert_mod,
+			    a->alert_dev);
+	mem_deref(mb);
+	LEAVE(err);
+}
+
+int sp_ring_stop(void)
+{
+	ENTER();
+	g.ring = mem_deref(g.ring);
+	LEAVE(0);
 }
 
 int sp_network_changed(void)

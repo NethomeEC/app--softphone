@@ -11,6 +11,7 @@ pub const SP_EV_CALL_STATE: c_int = 3;
 pub const SP_EV_CALL_MEDIA: c_int = 4;
 pub const SP_EV_TRANSPORT: c_int = 5;
 pub const SP_EV_LOG: c_int = 6;
+pub const SP_EV_TRANSFER_FAILED: c_int = 7;
 
 pub const SP_MEDIA_NONE: c_int = 0;
 pub const SP_MEDIA_ACTIVE: c_int = 1;
@@ -69,6 +70,7 @@ unsafe extern "C" {
     pub fn sp_call_set_hold(call_id: c_int, hold: c_int) -> c_int;
     pub fn sp_call_set_mute(call_id: c_int, mute: c_int) -> c_int;
     pub fn sp_call_dtmf(call_id: c_int, digits: *const c_char) -> c_int;
+    pub fn sp_call_transfer(call_id: c_int, dest_uri: *const c_char) -> c_int;
     pub fn sp_hangup_all();
 
     pub fn sp_audio_dev_count() -> c_int;
@@ -84,5 +86,7 @@ unsafe extern "C" {
     pub fn sp_tls_add_ca_pem(pem: *const c_char) -> c_int;
     pub fn sp_set_dns_servers(servers: *const c_char) -> c_int;
     pub fn sp_network_changed() -> c_int;
+    pub fn sp_ring_start() -> c_int;
+    pub fn sp_ring_stop() -> c_int;
     pub fn sp_strerror(status: c_int, buf: *mut c_char, len: usize);
 }

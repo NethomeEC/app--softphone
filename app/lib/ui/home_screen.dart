@@ -4,6 +4,7 @@ import '../core/softphone_controller.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'account_screen.dart';
 import 'call_view.dart';
+import 'contacts_screen.dart';
 import 'dialer.dart';
 import 'recents.dart';
 import 'settings_screen.dart';
@@ -52,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, _) {
         final call = controller.call;
         final showRecents = call == null && _tab == 1;
+        final showContacts = call == null && _tab == 2;
         return Scaffold(
           appBar: AppBar(
             title: Text(l.appTitle),
@@ -85,8 +87,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           Expanded(
                             child: showRecents
                                 ? Recents(controller: controller, onCall: (n) => _dial(context, n))
+                                : showContacts
+                                ? ContactsTab(
+                                    book: controller.contacts,
+                                    onCall: (n) => _dial(context, n),
+                                  )
                                 : Dialer(
                                     enabled: controller.registration == RegistrationView.registered,
+                                    contacts: controller.contacts,
                                     onCall: (n) => _dial(context, n),
                                   ),
                           ),
@@ -109,6 +117,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: const Icon(Icons.history),
                       ),
                       label: l.tabRecents,
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.contacts_outlined),
+                      selectedIcon: const Icon(Icons.contacts),
+                      label: l.tabContacts,
                     ),
                   ],
                 ),

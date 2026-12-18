@@ -35,6 +35,11 @@ Future<void> setDnsServers({required List<String> servers}) =>
 /// La red cambió: recrea los transportes y vuelve a registrar.
 Future<void> networkChanged() => RustLib.instance.api.crateApiSoftphoneNetworkChanged();
 
+/// Timbre de llamada entrante (escritorio; en móvil suena el sistema).
+Future<void> ringStart() => RustLib.instance.api.crateApiSoftphoneRingStart();
+
+Future<void> ringStop() => RustLib.instance.api.crateApiSoftphoneRingStop();
+
 /// Elimina la cuenta (des-registra).
 Future<void> removeAccount() => RustLib.instance.api.crateApiSoftphoneRemoveAccount();
 
@@ -42,6 +47,10 @@ Future<void> refreshRegistration() => RustLib.instance.api.crateApiSoftphoneRefr
 
 Future<int> makeCall({required String destination}) =>
     RustLib.instance.api.crateApiSoftphoneMakeCall(destination: destination);
+
+/// Transferencia ciega de la llamada a `destination` (extensión, número o URI SIP).
+Future<void> transferCall({required int callId, required String destination}) =>
+    RustLib.instance.api.crateApiSoftphoneTransferCall(callId: callId, destination: destination);
 
 Future<void> answerCall({required int callId}) =>
     RustLib.instance.api.crateApiSoftphoneAnswerCall(callId: callId);
@@ -195,6 +204,13 @@ sealed class SipEvent with _$SipEvent {
     String? tlsError,
   }) = SipEvent_Transport;
   const factory SipEvent.log({required int level, required String message}) = SipEvent_Log;
+
+  /// La transferencia no se completó; la llamada sigue activa.
+  const factory SipEvent.transferFailed({
+    required int callId,
+    required int code,
+    required String reason,
+  }) = SipEvent_TransferFailed;
 }
 
 enum SipTransport { udp, tcp, tls }

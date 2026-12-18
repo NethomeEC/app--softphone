@@ -39,8 +39,10 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
   rust/                        crate softphone_ffi: API para Flutter (src/api/softphone.rs)
   rust_builder/                plugin cargokit generado por flutter_rust_bridge (podspecs editados: frameworks + resolv)
   lib/core/                    SoftphoneController (estado), AccountStore (prefs + secure storage), CallHistoryStore,
-                               CertificateStore (CAs propias), CallIntegration (canal nativo), AppSettings
-  lib/ui/                      pantallas: home (teclado / recientes), llamada, ajustes, cuenta, certificados, audio, logs
+                               CertificateStore (CAs propias), CallIntegration (canal nativo), AppSettings,
+                               ContactBook (agenda propia + contactos del sistema)
+  lib/ui/                      pantallas: home (teclado / recientes / contactos), llamada, ajustes, cuenta, certificados,
+                               audio, logs
   lib/l10n/                    textos (ARB); lib/l10n/gen/ lo genera `flutter gen-l10n`
   android/.../librevoice/      Kotlin: LibreVoiceApp (motor Flutter en caché), SystemBridge, SipConnectionService,
                                SipConnection, CallService (primer plano), CallNotifications, Ringer, receptores
@@ -76,12 +78,15 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 - Transporte **UDP / TCP / TLS** por cuenta. Registro cada 90 s en UDP (mantener el NAT) y 300 s en TCP/TLS.
 - **SRTP** (SDES) por cuenta: obligatorio (`srtp-mand`, defecto con TLS), opcional (`srtp`, defecto con UDP/TCP) o desactivado. La UI avisa de que UDP/TCP no cifran la señalización y marca las llamadas sin cifrar.
 - Llamar / contestar / rechazar / colgar, mute, hold, DTMF (`dtmfmode=auto`: RFC 4733 o SIP INFO).
+- **Transferencia ciega** (REFER, `sp_call_transfer`): el destino se valida como al marcar; el resultado llega por NOTIFY: 2xx cierra la llamada ("Transferida a …"), ≥300 emite `SP_EV_TRANSFER_FAILED` y la llamada sigue.
 - Historial local (JSON en el directorio de soporte, máx. 500): entrantes, salientes, perdidas (badge), rechazadas, canceladas; volver a llamar; borrar.
+- **Contactos**: agenda propia (`contacts.json`, varios números por contacto, editar/borrar) y, si el usuario lo activa, los del sistema en sólo lectura (`flutter_contacts`, MIT; Android/iOS/macOS; permiso de lectura). Favoritos (los del sistema se guardan por id en preferencias), búsqueda por nombre o número, sugerencias al marcar, y nombre en llamadas entrantes/salientes e historial (`sameNumber`: iguales, o los últimos 8 dígitos si ambos tienen ≥ 8; extensiones exactas). "Añadir a contactos" desde Recientes.
 - **CAs propias** (Ajustes › Certificados de confianza): importar PEM/DER (varios por archivo), ver CN, caducidad y huella SHA-256; se añaden en caliente (`sp_tls_add_ca_pem`) y se guardan en `trusted_cas.json`; quitar una reinicia el motor. La verificación TLS nunca se desactiva.
 - **Android**: ConnectionService autogestionado (Telecom conoce las llamadas: audio, Bluetooth, coche, prioridad frente a llamadas móviles), notificación de llamada entrante a pantalla completa (`CallStyle`), timbre y vibración propios (`Ringer`), servicio en primer plano: `specialUse` sin llamada (cuenta registrada en segundo plano, se desactiva en Ajustes) y `phoneCall|microphone` durante la llamada; arranque tras reiniciar (`BootReceiver`); motor de Flutter en caché para que la llamada llegue con la actividad cerrada.
 - **iOS**: CallKit (pantalla de llamada del sistema, Recientes, Bluetooth, DTMF/hold/mute del sistema). Sólo recibe llamadas con la app abierta (no hay PushKit).
 - **Altavoz y Bluetooth**: Android vía Telecom (`setAudioRoute` / `requestCallEndpointChange` en 34+), iOS vía `AVAudioSession`. La pantalla de llamada muestra un botón de altavoz o, si hay más salidas, un selector.
-- **Escritorio**: elegir micrófono y salida (Ajustes › Dispositivos de audio), persistido por nombre.
+- **Escritorio**: elegir micrófono y salida (Ajustes › Dispositivos de audio), persistido por nombre. Timbre de llamada entrante generado en el shim (`sp_ring_start`/`sp_ring_stop`, `play_tone` en el dispositivo de alertas, que sigue a la salida elegida); se para antes de contestar para liberar la salida.
+- **macOS**: llamada entrante con la ventana minimizada o detrás de otra app: la ventana se pone delante sin robar el foco, el Dock rebota y sale una notificación con Contestar/Rechazar (`IncomingCallAlerts` en `MainFlutterWindow.swift`, mismo canal `librevoice/system`; textos traducidos desde Dart). El estilo "Avisos" de macOS deja la notificación fija; con "Tiras" desaparece a los pocos segundos.
 - Re-registro al cambiar de red (Android `ConnectivityManager`, iOS `NWPathMonitor` → `sp_network_changed`).
 - Idiomas: es, en, pt, fr, de, it.
 - Logs con `Authorization`, `Proxy-Authorization` y `a=crypto` redactados; pantalla de logs con todo el texto seleccionable y "Copiar todo".
@@ -94,8 +99,8 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 
 **Después**
 - Push en iOS (pasarela RFC 8599 o servicio propio) para recibir con la app cerrada.
-- Varias cuentas; contactos del sistema y favoritos; búsqueda al marcar.
-- Transferencia ciega/atendida (REFER), segunda llamada, conferencia a 3.
+- Varias cuentas; contactos en Windows/Linux (sólo agenda propia por ahora).
+- Transferencia atendida (necesita dos llamadas a la vez), segunda llamada, conferencia a 3.
 - MWI (buzón de voz), G.722 (`libg722`), orden de codecs.
 - Aprovisionamiento por QR/URL; calidad de llamada (jitter/pérdida).
 - Windows/Linux; integración de escritorio (tray, notificaciones, `sip:`/`tel:`).
@@ -152,8 +157,10 @@ cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -
 
 # Pruebas sin PBX real (registrar TLS local en Python): registro, OPTIONS y llamada entrante
 ./scripts/test-registration.sh
+./scripts/test-transfer.sh                                          # transferencia ciega (404 y correcta)
 ./scripts/test-android-incoming.sh emulator-5554 [reject|answer]   # Telecom, notificación, altavoz
 #   iOS/macOS: flutter test integration_test/incoming_call_test.dart -d <id> --dart-define=FAKE_PBX_CA=<pem base64> ...
+#   (FAKE_PBX_TRANSFER=true prueba la transferencia; el registrar con --invite --bye-after 30)
 
 # CLI de pruebas (contraseña por SOFTPHONE_SECRET o prompt sin eco; --log-level 5 = mensajes SIP redactados)
 cd core && cargo run -p softphone-cli -- --host pbx.ejemplo.com --ext 1001 --transport tls --log-level 5
@@ -180,7 +187,7 @@ Gotchas:
 - Android compila contra API 37 (`compileSdk = 37`) porque lo exige `permission_handler_android`; NDK fijado en `app/android/app/build.gradle.kts` (igual que las dependencias).
 - El AVD `Medium_Phone_API_36` del equipo tiene PIN: con el usuario bloqueado (`RUNNING_LOCKED`) no arranca ninguna app. Usar los AVD `Softphone_*`.
 - Simuladores iOS: la herramienta de simulador pide acceso por dispositivo; sin acceso no se usa por otra vía.
-- Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante) y `device.audio-input`; `NSMicrophoneUsageDescription` en Info.plist.
+- Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante), `device.audio-input` y `personal-information.addressbook` (contactos); `NSMicrophoneUsageDescription` y `NSContactsUsageDescription` en Info.plist.
 - Contraseña en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo.
 - Verificación TLS: la app copia `assets/certs/cacert.pem` (Mozilla) al directorio de soporte en cada arranque y lo pasa al motor, en todas las plataformas.
 - Permiso de micrófono: `permission_handler` en Android/iOS antes de llamar/contestar (Podfile define `PERMISSION_MICROPHONE=1`). Si ya está concedido no se pide (al contestar desde segundo plano no hay actividad).
