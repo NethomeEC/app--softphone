@@ -29,15 +29,16 @@ build_openssl() {
   local target="$1"; shift
   mkdir -p "$WORK/openssl"
   if [[ -n "${OSSL_WINDOWS:-}" ]]; then
-    # MSVC: Configure con perl nativo (Strawberry, no el de MSYS) y nmake. Deja libssl.lib y libcrypto.lib;
+    # MSVC: Configure con perl nativo (Strawberry, no el de MSYS) y nmake. Opciones de nmake con "-": Git Bash
+    # convierte "/nologo" en una ruta. Deja libssl.lib y libcrypto.lib;
     # se copian como ssl.lib y crypto.lib, los nombres que enlaza baresip-sys.
     (
       cd "$WORK/openssl"
       "${OSSL_PERL:-perl}" "$SRC/openssl/Configure" "$target" "$@" \
         no-shared no-tests no-apps no-docs no-ui-console no-engine \
         --prefix="$PREFIX" --openssldir="$PREFIX/ssl" --libdir=lib >/dev/null
-      nmake /nologo build_libs >"$WORK/openssl-build.log" 2>&1 || { tail -30 "$WORK/openssl-build.log"; exit 1; }
-      nmake /nologo install_dev >/dev/null
+      nmake -nologo build_libs >"$WORK/openssl-build.log" 2>&1 || { tail -30 "$WORK/openssl-build.log"; exit 1; }
+      nmake -nologo install_dev >/dev/null
     )
     cp "$PREFIX/lib/libssl.lib" "$PREFIX/lib/ssl.lib"
     cp "$PREFIX/lib/libcrypto.lib" "$PREFIX/lib/crypto.lib"
