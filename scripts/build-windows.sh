@@ -13,6 +13,10 @@ case "${VSCMD_ARG_TGT_ARCH:-x64}" in
   arm64) DEST=windows-arm64;  ARCH=arm64 ;;
 esac
 
+command -v cl >/dev/null || { echo "falta cl.exe: carga el entorno de Visual Studio (vcvars)" >&2; exit 1; }
+# Git Bash trae su propio link.exe (coreutils) en /usr/bin: Rust y CMake deben usar el de MSVC, junto a cl.exe.
+export PATH="$(dirname "$(command -v cl)"):$PATH"
+
 [[ -f "$ROOT/third_party/build/$DEST/lib/baresip.lib" ]] || "$ROOT/scripts/build-deps-windows.sh"
 
 echo "==> Núcleo Rust"

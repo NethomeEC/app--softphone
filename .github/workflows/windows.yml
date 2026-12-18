@@ -48,11 +48,25 @@ jobs:
           "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
           "$RUNNER_TEMP/flutter/bin/flutter" precache --windows
 
+      # Restaurar y guardar por separado: la caché se guarda en cuanto las dependencias compilan, aunque luego
+      # falle otro paso (compilarlas cuesta ~10 minutos).
       - name: Caché de dependencias nativas
-        uses: actions/cache@v6
+        id: deps-cache
+        uses: actions/cache/restore@v6
         with:
           path: third_party/build/windows-x86_64
           key: windows-deps-x86_64-${{ hashFiles('scripts/versions.env', 'scripts/lib-deps.sh', 'scripts/build-deps-windows.sh', 'scripts/fetch-sources.sh') }}
+
+      - name: Dependencias nativas
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: scripts/build-deps-windows.sh
+
+      - name: Guardar dependencias
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: third_party/build/windows-x86_64
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
       - name: Build y .zip
         run: scripts/build-windows.sh "$PWD/dist"
