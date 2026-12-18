@@ -76,6 +76,8 @@ fn main() {
         .include(&include)
         .include(include.join("re"));
     for def in defines.lines().map(str::trim).filter(|d| !d.is_empty()) {
+        // En Windows (compile_commands de MSVC) las comillas vienen escapadas: \"x\" -> "x".
+        let def = def.replace("\\\"", "\"");
         match def.split_once('=') {
             Some((k, v)) => build.define(k, v),
             None => build.define(def, None),
