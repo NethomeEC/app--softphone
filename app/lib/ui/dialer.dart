@@ -149,7 +149,12 @@ class _DialerState extends State<Dialer> {
                 ),
               SizedBox(height: compact ? 4 : 8),
               Expanded(
-                child: _Keypad(onKey: _press, compact: compact),
+                child: _Keypad(
+                  onKey: _press,
+                  // "+" (mantener el 0) sólo al marcar: no es un tono DTMF.
+                  onLongZero: _isCallDialer ? () => _press('+') : null,
+                  compact: compact,
+                ),
               ),
               if (_isCallDialer) ...[
                 SizedBox(height: compact ? 8 : 16),
@@ -172,10 +177,13 @@ class _DialerState extends State<Dialer> {
 
 /// Las 12 teclas, del tamaño que permita el espacio (máx. 360 de ancho).
 class _Keypad extends StatelessWidget {
-  const _Keypad({required this.onKey, required this.compact});
+  const _Keypad({required this.onKey, required this.compact, this.onLongZero});
 
   final void Function(String key) onKey;
   final bool compact;
+
+  /// Mantener pulsado el 0 escribe "+" (prefijo internacional), como en el teléfono del sistema.
+  final VoidCallback? onLongZero;
 
   @override
   Widget build(BuildContext context) {
@@ -203,13 +211,29 @@ class _Keypad extends StatelessWidget {
                 for (final k in _keys)
                   FilledButton.tonal(
                     onPressed: () => onKey(k),
+                    onLongPress: k == '0' ? onLongZero : null,
                     style: FilledButton.styleFrom(
                       padding: EdgeInsets.zero,
                       // Teclas neutras: el color se reserva para llamar y colgar.
                       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
                       foregroundColor: Theme.of(context).colorScheme.onSurface,
                     ),
-                    child: Text(k, style: style),
+                    child: k == '0' && onLongZero != null
+                        ? Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(k, style: style),
+                              Text(
+                                '+',
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                  height: 1,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(k, style: style),
                   ),
               ],
             ),

@@ -25,6 +25,27 @@ void main() {
     expect(called, '1002');
   });
 
+  testWidgets('mantener el 0 escribe "+"', (tester) async {
+    String? called;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('es'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: Dialer(onCall: (n) async => called = n)),
+      ),
+    );
+
+    await tester.longPress(find.widgetWithText(FilledButton, '0'));
+    for (final k in ['5', '9', '3']) {
+      await tester.tap(find.widgetWithText(FilledButton, k));
+    }
+    await tester.tap(find.byIcon(Icons.call));
+    await tester.pump();
+
+    expect(called, '+593');
+  });
+
   testWidgets('el marcador deshabilitado no llama', (tester) async {
     String? called;
     await tester.pumpWidget(
