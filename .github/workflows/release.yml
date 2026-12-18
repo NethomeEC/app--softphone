@@ -1,4 +1,4 @@
-# Al etiquetar vX.Y.Z: compila todas las plataformas de escritorio con sus flujos y crea una release en
+# Al etiquetar vX.Y.Z: compila Linux, macOS y Windows con sus flujos y crea una release en
 # BORRADOR con los paquetes y SHA256SUMS. No es pública hasta que alguien la publique a mano en GitHub
 # (Releases › Edit › Publish). Tags con guion (v1.0.0-rc.1) se marcan como pre-release.
 # El .dmg de macOS sólo entra si salió firmado (secrets de Developer ID); si no, la release va sin macOS.
@@ -17,9 +17,11 @@ jobs:
   macos:
     uses: ./.github/workflows/macos.yml
     secrets: inherit
+  windows:
+    uses: ./.github/workflows/windows.yml
 
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

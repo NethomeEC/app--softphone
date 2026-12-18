@@ -83,6 +83,8 @@ fn main() {
     }
     build
         .flag_if_supported("-std=c11")
+        // MSVC: C11 para <threads.h> (hilos de libre).
+        .flag_if_supported("/std:c11")
         .warnings(true)
         .compile("softphone_shim");
 
