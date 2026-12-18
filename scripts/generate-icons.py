@@ -8,8 +8,8 @@ Los diseños están aquí, en SVG (DESIGN elige el activo):
 El script escribe los SVG maestros en app/branding/ y rasteriza cada variante:
 
   iOS       AppIcon.appiconset (cuadrado a sangre, sin alfa: App Store lo exige)
-  macOS     AppIcon.appiconset (plantilla de Apple: cuadrado redondeado de 824 px con sombra);
-            Linux usa estos mismos PNG (scripts/package-linux.sh)
+  macOS     AppIcon.appiconset (plantilla de Apple: cuadrado redondeado de 824 px con sombra)
+  Linux     linux/packaging/icons/hicolor (variante redondeada sin sombra, PNG + SVG; scripts/package-linux.sh)
   Android   icono adaptativo (fondo vectorial + primer plano + monocromo para iconos temáticos)
             y los PNG heredados de mipmap-*
   Windows   runner/resources/app_icon.ico
@@ -331,6 +331,13 @@ def main() -> None:
     frames = [render_big(ROUNDED, s) for s in sizes]
     ico = APP / "windows/runner/resources/app_icon.ico"
     frames[-1].save(ico, format="ICO", sizes=[(s, s) for s in sizes], append_images=frames[:-1])
+
+    # Linux (paquetes .deb/.rpm, Flathub): tema hicolor con la variante redondeada, sin la sombra de macOS.
+    hicolor = APP / "linux/packaging/icons/hicolor"
+    for s in [16, 24, 32, 48, 64, 128, 256, 512]:
+        save_png(render_big(ROUNDED, s), hicolor / f"{s}x{s}/apps/ec.nethome.librevoice.png")
+    (hicolor / "scalable/apps").mkdir(parents=True, exist_ok=True)
+    (hicolor / "scalable/apps/ec.nethome.librevoice.svg").write_text(ROUNDED)
 
     print(f"Iconos generados con el diseño '{args.design}'.")
 

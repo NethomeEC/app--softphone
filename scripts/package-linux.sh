@@ -43,12 +43,10 @@ ln -s /opt/librevoice/librevoice "$STAGE/usr/bin/librevoice"
 install -m644 "$APP_DIR/linux/packaging/$APP_ID.desktop" "$STAGE/usr/share/applications/"
 install -m644 "$APP_DIR/linux/packaging/$APP_ID.metainfo.xml" "$STAGE/usr/share/metainfo/"
 install -m644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/librevoice/copyright"
-# Iconos: los mismos PNG que el de macOS (un único diseño para todas las plataformas).
-ICONS="$APP_DIR/macos/Runner/Assets.xcassets/AppIcon.appiconset"
-for s in 16 32 64 128 256 512; do
-  d="$STAGE/usr/share/icons/hicolor/${s}x${s}/apps"
-  mkdir -p "$d" && install -m644 "$ICONS/app_icon_$s.png" "$d/$APP_ID.png"
-done
+# Iconos (PNG por tamaño + SVG escalable): los genera scripts/generate-icons.py.
+mkdir -p "$STAGE/usr/share/icons"
+cp -R "$APP_DIR/linux/packaging/icons/hicolor" "$STAGE/usr/share/icons/"
+find "$STAGE/usr/share/icons" -type f -exec chmod 644 {} +
 find "$STAGE" -type d -exec chmod 755 {} +
 
 # --- .deb ---
@@ -113,7 +111,7 @@ cp -a "$STAGE/." %{buildroot}/
 /usr/bin/librevoice
 /usr/share/applications/$APP_ID.desktop
 /usr/share/metainfo/$APP_ID.metainfo.xml
-/usr/share/icons/hicolor/*/apps/$APP_ID.png
+/usr/share/icons/hicolor/*/apps/$APP_ID.*
 SPEC
 rpmbuild -bb --quiet --target "$RPM_ARCH" --define "_topdir $RPM_TOP" "$RPM_TOP/SPECS/librevoice.spec"
 RPM_FILE="$OUT/librevoice-${VERSION}-${RELEASE}.${RPM_ARCH}.rpm"

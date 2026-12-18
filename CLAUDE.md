@@ -50,7 +50,7 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
   integration_test/            tests con el motor real; test_stores.dart aísla los datos del usuario
   lib/src/rust/                GENERADO por flutter_rust_bridge_codegen: no editar a mano
   assets/certs/cacert.pem      bundle de CAs de Mozilla que se pasa a OpenSSL en todas las plataformas
-  linux/packaging/             .desktop y metainfo de AppStream (paquetes .deb/.rpm, futuro Flathub)
+  linux/packaging/             .desktop, metainfo de AppStream e iconos hicolor (paquetes .deb/.rpm, futuro Flathub)
   macos/Release/               ExportOptions de la Mac App Store
 scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
                                test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py,
