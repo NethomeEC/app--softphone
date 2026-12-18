@@ -81,5 +81,8 @@ unsafe extern "C" {
     ) -> c_int;
     pub fn sp_audio_set_devs(capture_dev: c_int, playback_dev: c_int) -> c_int;
 
+    pub fn sp_tls_add_ca_pem(pem: *const c_char) -> c_int;
+    pub fn sp_set_dns_servers(servers: *const c_char) -> c_int;
+    pub fn sp_network_changed() -> c_int;
     pub fn sp_strerror(status: c_int, buf: *mut c_char, len: usize);
 }

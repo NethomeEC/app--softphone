@@ -1,16 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:librevoice/core/softphone_controller.dart';
 import 'package:librevoice/main.dart';
 import 'package:librevoice/src/rust/api/softphone.dart' as sip;
 import 'package:librevoice/src/rust/frb_generated.dart';
+
+import 'test_stores.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => await RustLib.init());
 
   testWidgets('arranca el motor SIP y muestra la pantalla principal', (tester) async {
-    final controller = SoftphoneController();
+    final controller = await isolatedController();
     await tester.pumpWidget(SoftphoneApp(controller: controller));
     await controller.start();
     await tester.pumpAndSettle();

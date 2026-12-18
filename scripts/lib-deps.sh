@@ -53,24 +53,31 @@ build_opus() {
   cmake_build opus "$SRC/opus" -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF
 }
 
+# Opciones de libre. baresip vuelve a evaluar re-config.cmake al compilar, así que recibe
+# exactamente las mismas: si difieren (p. ej. USE_UNIXSOCK), structs como `struct sa` y
+# `struct sip_msg` tienen otro tamaño en cada librería y baresip lee mal los mensajes SIP.
+set_re_opts() {
+  RE_OPTS=(-DUSE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$PREFIX" -DOPENSSL_USE_STATIC_LIBS=TRUE
+    -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON -DCMAKE_DISABLE_FIND_PACKAGE_Backtrace=ON)
+}
+
 build_re() {
+  set_re_opts
   cmake_build re "$SRC/re" -DLIBRE_BUILD_SHARED=OFF -DLIBRE_BUILD_STATIC=ON \
-    -DUSE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$PREFIX" -DOPENSSL_USE_STATIC_LIBS=TRUE \
-    -DUSE_BFCP=OFF -DUSE_RTMP=OFF -DUSE_PCP=OFF -DUSE_UNIXSOCK=OFF \
-    -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON -DCMAKE_DISABLE_FIND_PACKAGE_Backtrace=ON
+    -DUSE_BFCP=OFF -DUSE_RTMP=OFF -DUSE_PCP=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${RE_OPTS[@]}"
   grep -q "USE_OPENSSL" "$WORK/re/CMakeCache.txt" && grep -q "USE_OPENSSL:BOOL=ON" "$WORK/re/CMakeCache.txt" \
     || { echo "libre sin OpenSSL (TLS) para $(basename "$PREFIX")" >&2; return 1; }
 }
 
 # build_baresip <módulo de audio...>
 build_baresip() {
+  set_re_opts
   local modules="$COMMON_MODULES"
   for m in "$@"; do modules="$modules;$m"; done
   # CMAKE_MACOSX_BUNDLE=OFF: en iOS el ejecutable de ejemplo sería un bundle sin destino.
   # Sólo la librería: los ejecutables de ejemplo y tests no enlazan en iOS/Android.
   CMAKE_TARGET=baresip cmake_build baresip "$SRC/baresip" -DSTATIC=ON -DMODULES="$modules" -DCMAKE_MACOSX_BUNDLE=OFF \
-    -DOPENSSL_ROOT_DIR="$PREFIX" -DOPENSSL_USE_STATIC_LIBS=TRUE -Dre_DIR="$PREFIX/lib/cmake/re" \
-    -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON -DCMAKE_DISABLE_FIND_PACKAGE_Backtrace=ON
+    -Dre_DIR="$PREFIX/lib/cmake/re" "${RE_OPTS[@]}"
   # Abortar si falta un módulo imprescindible (p. ej. Opus o el de audio no detectados).
   local detected
   detected="$(grep -o 'MODULES_DETECTED=.*' "$WORK/baresip-configure.log" | head -1)"
@@ -82,13 +89,24 @@ build_baresip() {
   cp "$SRC/baresip/include/baresip.h" "$PREFIX/include/"
   # Guardamos las -D con las
   # que se compiló baresip: el shim debe usar las mismas (afectan al layout de structs).
-  python3 - "$WORK/baresip/compile_commands.json" "$PREFIX/lib/baresip-defines.txt" <<'PY'
+  # Además comprueba que libre y baresip usan las mismas -D de libre (HAVE_*, USE_*).
+  python3 - "$WORK/baresip/compile_commands.json" "$WORK/re/compile_commands.json" \
+    "$PREFIX/lib/baresip-defines.txt" <<'PY'
 import json, shlex, sys
-cmds = json.load(open(sys.argv[1]))
-cmd = next(c for c in cmds if c["file"].endswith("src/ua.c"))
-args = cmd.get("arguments") or shlex.split(cmd["command"])
-defs = [a[2:] for a in args if a.startswith("-D")]
+
+def defines(path, suffix):
+    cmds = json.load(open(path))
+    cmd = next(c for c in cmds if c["file"].endswith(suffix))
+    args = cmd.get("arguments") or shlex.split(cmd["command"])
+    return [a[2:] for a in args if a.startswith("-D")]
+
 skip = ("VERSION=", "VER_MAJOR=", "VER_MINOR=", "VER_PATCH=", "MOD_PATH=", "SHARE_PATH=")
-open(sys.argv[2], "w").write("\n".join(d for d in defs if not d.startswith(skip)) + "\n")
+bs = [d for d in defines(sys.argv[1], "src/ua.c") if not d.startswith(skip)]
+re_ = defines(sys.argv[2], "src/main/main.c")
+key = lambda d: d.startswith(("HAVE_", "USE_"))
+diff = set(filter(key, bs)) ^ set(filter(key, re_))
+if diff:
+    sys.exit("libre y baresip compilados con -D distintas: " + " ".join(sorted(diff)))
+open(sys.argv[3], "w").write("\n".join(bs) + "\n")
 PY
 }

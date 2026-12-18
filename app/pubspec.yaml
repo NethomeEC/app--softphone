@@ -1,5 +1,5 @@
 name: librevoice
-description: "A new Flutter project."
+description: "LibreVoice: softphone SIP libre, sin publicidad y sin rastreo."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -42,6 +42,11 @@ dependencies:
   freezed_annotation: ^3.1.0
   path_provider: ^2.1.7
   permission_handler: ^13.1.1
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  file_picker: ^13.6.3
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
@@ -63,6 +68,7 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  generate: true
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

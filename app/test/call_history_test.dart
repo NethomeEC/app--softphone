@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:librevoice/core/call_history.dart';
 import 'package:librevoice/core/softphone_controller.dart';
 import 'package:librevoice/ui/recents.dart';
 
 void main() {
+  setUpAll(() => initializeDateFormatting());
+
   test('clasifica cómo terminó cada llamada', () {
     CallResult c({
       bool incoming = false,
@@ -75,8 +78,9 @@ void main() {
     expect(formatDuration(const Duration(seconds: 75)), '01:15');
     expect(formatDuration(const Duration(hours: 1, seconds: 5)), '1:00:05');
     final now = DateTime(2026, 12, 18, 12);
-    expect(formatWhen(DateTime(2026, 12, 18, 9, 5), now), '09:05');
-    expect(formatWhen(DateTime(2026, 12, 17, 9, 5), now), 'Ayer');
-    expect(formatWhen(DateTime(2026, 12, 1), now), '01/12/2026');
+    expect(formatWhen(DateTime(2026, 12, 18, 9, 5), now, 'es', 'Ayer'), '9:05');
+    expect(formatWhen(DateTime(2026, 12, 17, 9, 5), now, 'es', 'Ayer'), 'Ayer');
+    expect(formatWhen(DateTime(2026, 12, 1), now, 'es', 'Ayer'), '1/12/2026');
+    expect(formatWhen(DateTime(2026, 12, 1), now, 'en', 'Yesterday'), '12/1/2026');
   });
 }

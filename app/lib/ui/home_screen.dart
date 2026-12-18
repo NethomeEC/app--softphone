@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../core/softphone_controller.dart';
+import '../l10n/gen/app_localizations.dart';
 import 'account_screen.dart';
 import 'call_view.dart';
 import 'dialer.dart';
-import 'logs_screen.dart';
 import 'recents.dart';
+import 'settings_screen.dart';
 
 /// Pantalla principal: marcador o historial, o la llamada en curso.
 class HomeScreen extends StatefulWidget {
@@ -23,10 +24,15 @@ class _HomeScreenState extends State<HomeScreen> {
   SoftphoneController get controller => widget.controller;
 
   Future<void> _dial(BuildContext context, String number) async {
+    final l = AppLocalizations.of(context);
     final error = await controller.dial(number);
-    if (error != null && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-    }
+    if (error == null || !context.mounted) return;
+    final text = switch (error) {
+      DialBusy() => l.errorCallInProgress,
+      DialNoMicrophone() => l.errorMicPermission,
+      DialFailed(:final detail) => l.errorCallFailed(detail),
+    };
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   void _selectTab(int i) {
@@ -34,8 +40,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (i == 1) controller.markMissedSeen();
   }
 
+  void _open(BuildContext context, Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -43,38 +54,33 @@ class _HomeScreenState extends State<HomeScreen> {
         final showRecents = call == null && _tab == 1;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('LibreVoice'),
+            title: Text(l.appTitle),
             actions: [
               if (showRecents && controller.history.isNotEmpty)
                 IconButton(
-                  tooltip: 'Borrar historial',
+                  tooltip: l.clearHistory,
                   icon: const Icon(Icons.delete_sweep_outlined),
                   onPressed: () => _confirmClear(context),
                 ),
               IconButton(
-                tooltip: 'Logs',
-                icon: const Icon(Icons.article_outlined),
-                onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute(builder: (_) => LogsScreen(controller: controller))),
-              ),
-              IconButton(
-                tooltip: 'Cuenta',
-                icon: const Icon(Icons.manage_accounts_outlined),
-                onPressed: () => _openAccount(context),
+                tooltip: l.settings,
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => _open(context, SettingsScreen(controller: controller)),
               ),
             ],
           ),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
+                constraints: const BoxConstraints(maxWidth: 460),
                 child: call != null
                     ? CallView(controller: controller, call: call)
                     : Column(
                         children: [
-                          _RegistrationBanner(
+                          RegistrationBanner(
                             controller: controller,
-                            onConfigure: () => _openAccount(context),
+                            onConfigure: () =>
+                                _open(context, AccountScreen(controller: controller)),
                           ),
                           Expanded(
                             child: showRecents
@@ -95,14 +101,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   selectedIndex: _tab,
                   onDestinationSelected: _selectTab,
                   destinations: [
-                    const NavigationDestination(icon: Icon(Icons.dialpad), label: 'Teclado'),
+                    NavigationDestination(icon: const Icon(Icons.dialpad), label: l.tabKeypad),
                     NavigationDestination(
                       icon: Badge(
                         isLabelVisible: controller.unseenMissed > 0,
                         label: Text('${controller.unseenMissed}'),
                         child: const Icon(Icons.history),
                       ),
-                      label: 'Recientes',
+                      label: l.tabRecents,
                     ),
                   ],
                 ),
@@ -112,40 +118,40 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _confirmClear(BuildContext context) async {
+    final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('¿Borrar todo el historial?'),
-        content: const Text('Se eliminan todas las llamadas de este dispositivo.'),
+        title: Text(l.clearHistoryTitle),
+        content: Text(l.clearHistoryBody),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Borrar'),
-          ),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(l.delete)),
         ],
       ),
     );
     if (ok ?? false) await controller.clearHistory();
   }
-
-  void _openAccount(BuildContext context) {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => AccountScreen(controller: controller)));
-  }
 }
 
-class _RegistrationBanner extends StatelessWidget {
-  const _RegistrationBanner({required this.controller, required this.onConfigure});
+/// Estado del registro de la cuenta, con el motivo del fallo si lo hay.
+class RegistrationBanner extends StatelessWidget {
+  const RegistrationBanner({super.key, required this.controller, required this.onConfigure});
 
   final SoftphoneController controller;
   final VoidCallback onConfigure;
 
+  static String failureText(AppLocalizations l, int code, String reason) => switch (code) {
+    401 || 403 => l.regErrorAuth(code),
+    404 => l.regErrorNotFound,
+    408 => l.regErrorTimeout,
+    0 => reason.isEmpty ? l.regErrorConnection : '${l.regErrorConnection} ($reason)',
+    _ => l.regErrorOther(code, reason).trim(),
+  };
+
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final account = controller.account;
 
@@ -153,15 +159,15 @@ class _RegistrationBanner extends StatelessWidget {
       return _banner(
         scheme.errorContainer,
         Icons.error_outline,
-        'No se pudo iniciar el motor SIP',
+        l.engineStartFailed,
         controller.engineError!,
       );
     }
     if (account == null) {
       return ListTile(
         leading: const Icon(Icons.info_outline),
-        title: const Text('Sin cuenta configurada'),
-        trailing: FilledButton(onPressed: onConfigure, child: const Text('Configurar')),
+        title: Text(l.noAccount),
+        trailing: FilledButton(onPressed: onConfigure, child: Text(l.configure)),
       );
     }
 
@@ -170,32 +176,28 @@ class _RegistrationBanner extends StatelessWidget {
       RegistrationView.registered => _banner(
         scheme.primaryContainer,
         Icons.check_circle_outline,
-        'Registrado',
+        l.regRegistered,
         who,
       ),
       RegistrationView.registering => _banner(
         scheme.surfaceContainerHighest,
         Icons.sync,
-        'Registrando…',
+        l.regRegistering,
         who,
       ),
       RegistrationView.failed => _banner(
         scheme.errorContainer,
         Icons.error_outline,
-        'Sin registro',
-        [
-          controller.registrationDetail,
-          if (controller.tlsError != null) 'Certificado TLS rechazado: ${controller.tlsError}',
-        ].where((s) => s.isNotEmpty).join('\n'),
-        action: TextButton(
-          onPressed: controller.refreshRegistration,
-          child: const Text('Reintentar'),
-        ),
+        l.regFailed,
+        controller.tlsError != null
+            ? '${l.tlsRejected(controller.tlsError!)}\n${l.tlsRejectedHint}'
+            : failureText(l, controller.registrationCode, controller.registrationReason),
+        action: TextButton(onPressed: controller.refreshRegistration, child: Text(l.retry)),
       ),
       RegistrationView.none => _banner(
         scheme.surfaceContainerHighest,
         Icons.cloud_off,
-        'Desconectado',
+        l.regDisconnected,
         who,
       ),
     };

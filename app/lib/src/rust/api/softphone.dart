@@ -24,6 +24,17 @@ Future<void> stopEngine() => RustLib.instance.api.crateApiSoftphoneStopEngine();
 Future<void> registerAccount({required SipAccount account}) =>
     RustLib.instance.api.crateApiSoftphoneRegisterAccount(account: account);
 
+/// Añade certificados de CA (PEM) de confianza para TLS sin reiniciar el motor.
+Future<void> addTrustedCa({required String pem}) =>
+    RustLib.instance.api.crateApiSoftphoneAddTrustedCa(pem: pem);
+
+/// Servidores DNS del sistema para SRV/NAPTR (Android). Direcciones IP.
+Future<void> setDnsServers({required List<String> servers}) =>
+    RustLib.instance.api.crateApiSoftphoneSetDnsServers(servers: servers);
+
+/// La red cambió: recrea los transportes y vuelve a registrar.
+Future<void> networkChanged() => RustLib.instance.api.crateApiSoftphoneNetworkChanged();
+
 /// Elimina la cuenta (des-registra).
 Future<void> removeAccount() => RustLib.instance.api.crateApiSoftphoneRemoveAccount();
 

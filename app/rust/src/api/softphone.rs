@@ -210,6 +210,21 @@ pub fn register_account(account: SipAccount) -> Result<()> {
     })
 }
 
+/// Añade certificados de CA (PEM) de confianza para TLS sin reiniciar el motor.
+pub fn add_trusted_ca(pem: String) -> Result<()> {
+    with_state(|s| Ok(s.engine.add_trusted_ca(&pem)?))
+}
+
+/// Servidores DNS del sistema para SRV/NAPTR (Android). Direcciones IP.
+pub fn set_dns_servers(servers: Vec<String>) -> Result<()> {
+    with_state(|s| Ok(s.engine.set_dns_servers(&servers)?))
+}
+
+/// La red cambió: recrea los transportes y vuelve a registrar.
+pub fn network_changed() -> Result<()> {
+    with_state(|s| Ok(s.engine.network_changed()?))
+}
+
 /// Elimina la cuenta (des-registra).
 pub fn remove_account() -> Result<()> {
     with_state(|s| {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../core/call_history.dart';
 import '../core/softphone_controller.dart';
+import '../l10n/gen/app_localizations.dart';
 
 /// Historial local de llamadas. Tocar una entrada vuelve a llamar.
 class Recents extends StatelessWidget {
@@ -12,25 +14,27 @@ class Recents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final history = controller.history;
     if (history.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(32),
+          padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.history, size: 48),
-              SizedBox(height: 12),
-              Text('Aún no hay llamadas', textAlign: TextAlign.center),
-              SizedBox(height: 4),
-              Text('El historial se guarda sólo en este dispositivo.', textAlign: TextAlign.center),
+              const Icon(Icons.history, size: 48),
+              const SizedBox(height: 12),
+              Text(l.recentsEmpty, textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Text(l.recentsLocalOnly, textAlign: TextAlign.center),
             ],
           ),
         ),
       );
     }
     final now = DateTime.now();
+    final locale = Localizations.localeOf(context).toLanguageTag();
     return ListView.builder(
       itemCount: history.length,
       itemBuilder: (context, i) {
@@ -42,10 +46,14 @@ class Recents extends StatelessWidget {
             color: Theme.of(context).colorScheme.errorContainer,
             alignment: Alignment.centerRight,
             padding: const EdgeInsets.only(right: 24),
-            child: const Icon(Icons.delete_outline),
+            child: Icon(Icons.delete_outline, semanticLabel: l.delete),
           ),
           onDismissed: (_) => controller.deleteHistoryEntry(r),
-          child: _RecordTile(record: r, now: now, onCall: () => onCall(r.number)),
+          child: _RecordTile(
+            record: r,
+            when: formatWhen(r.startedAt, now, locale, l.yesterday),
+            onCall: () => onCall(r.number),
+          ),
         );
       },
     );
@@ -53,23 +61,24 @@ class Recents extends StatelessWidget {
 }
 
 class _RecordTile extends StatelessWidget {
-  const _RecordTile({required this.record, required this.now, required this.onCall});
+  const _RecordTile({required this.record, required this.when, required this.onCall});
 
   final CallRecord record;
-  final DateTime now;
+  final String when;
   final VoidCallback onCall;
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final missed = record.result == CallResult.missed;
     final (icon, label) = switch ((record.direction, record.result)) {
-      (_, CallResult.missed) => (Icons.call_missed, 'Perdida'),
-      (_, CallResult.rejected) => (Icons.call_end, 'Rechazada'),
-      (CallDirection.incoming, _) => (Icons.call_received, 'Entrante'),
-      (CallDirection.outgoing, CallResult.answered) => (Icons.call_made, 'Saliente'),
-      (CallDirection.outgoing, CallResult.cancelled) => (Icons.call_made, 'Cancelada'),
-      (CallDirection.outgoing, _) => (Icons.call_missed_outgoing, 'No contestada'),
+      (_, CallResult.missed) => (Icons.call_missed, l.historyMissed),
+      (_, CallResult.rejected) => (Icons.call_end, l.historyRejected),
+      (CallDirection.incoming, _) => (Icons.call_received, l.historyIncoming),
+      (CallDirection.outgoing, CallResult.answered) => (Icons.call_made, l.historyOutgoing),
+      (CallDirection.outgoing, CallResult.cancelled) => (Icons.call_made, l.historyCancelled),
+      (CallDirection.outgoing, _) => (Icons.call_missed_outgoing, l.historyNotAnswered),
     };
     final details = [
       label,
@@ -88,11 +97,11 @@ class _RecordTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (record.secure)
-            const Padding(
-              padding: EdgeInsets.only(right: 4),
-              child: Icon(Icons.lock_outline, size: 16, semanticLabel: 'Cifrada'),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(Icons.lock_outline, size: 16, semanticLabel: l.historyEncrypted),
             ),
-          Text(formatWhen(record.startedAt, now)),
+          Text(when),
         ],
       ),
       onTap: onCall,
@@ -107,14 +116,13 @@ String formatDuration(Duration d) {
   return h > 0 ? '$h:$m:$s' : '$m:$s';
 }
 
-/// Hoy: `14:05`; ayer: `Ayer`; esta semana: día; si no, `dd/mm/aaaa`.
-String formatWhen(DateTime t, DateTime now) {
-  String two(int v) => v.toString().padLeft(2, '0');
+/// Hoy: hora; ayer: [yesterday]; esta semana: día abreviado; si no, fecha corta del idioma.
+String formatWhen(DateTime t, DateTime now, String locale, String yesterday) {
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(t.year, t.month, t.day);
   final diff = today.difference(day).inDays;
-  if (diff == 0) return '${two(t.hour)}:${two(t.minute)}';
-  if (diff == 1) return 'Ayer';
-  if (diff < 7) return const ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'][t.weekday - 1];
-  return '${two(t.day)}/${two(t.month)}/${t.year}';
+  if (diff == 0) return DateFormat.Hm(locale).format(t);
+  if (diff == 1) return yesterday;
+  if (diff < 7) return DateFormat.E(locale).format(t);
+  return DateFormat.yMd(locale).format(t);
 }

@@ -23,7 +23,7 @@ enum sp_event_type {
     SP_EV_INCOMING_CALL = 2, /* acc_id, call_id, text=URI remota, text2=nombre remoto */
     SP_EV_CALL_STATE    = 3, /* acc_id, call_id, state=sp_call_state, code, text=razón */
     SP_EV_CALL_MEDIA    = 4, /* call_id, state=sp_media_state, secure=1 si SRTP activo */
-    SP_EV_TRANSPORT     = 5, /* reservado */
+    SP_EV_TRANSPORT     = 5, /* fallo TLS: state=0, text2=error de verificación del certificado */
     SP_EV_LOG           = 6, /* code=nivel (1 error .. 5 mensajes SIP), text=línea */
 };
 
@@ -92,6 +92,16 @@ void sp_hangup_all(void);
 int  sp_audio_dev_count(void);
 int  sp_audio_dev_info(int index, char *name, size_t name_len, int *input_count, int *output_count);
 int  sp_audio_set_devs(int capture_dev, int playback_dev);
+
+/* Añade certificados de CA (PEM) a los de confianza de TLS sin reiniciar el motor.
+ * Sólo afecta a conexiones nuevas; para quitar una CA hay que reiniciar el motor. */
+int  sp_tls_add_ca_pem(const char *pem);
+
+/* Servidores DNS ("ip,ip,...") para SRV/NAPTR donde libre no los detecta (Android). */
+int  sp_set_dns_servers(const char *servers);
+
+/* Vuelve a crear los transportes y re-registra todas las cuentas (cambio de red). */
+int  sp_network_changed(void);
 
 void sp_strerror(int status, char *buf, size_t len);
 

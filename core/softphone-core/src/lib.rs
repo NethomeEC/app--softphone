@@ -351,6 +351,38 @@ impl Engine {
         check(unsafe { ffi::sp_call_dtmf(call.0, d.as_ptr()) })
     }
 
+    /// Añade certificados de CA (PEM) a los de confianza de TLS. Sólo afecta a conexiones
+    /// nuevas; para quitar una CA hay que reiniciar el motor con otro bundle.
+    pub fn add_trusted_ca(&self, pem: &str) -> Result<()> {
+        if !pem.contains("-----BEGIN CERTIFICATE-----") {
+            return Err(Error::Invalid("no es un certificado PEM".into()));
+        }
+        let pem = cstring(pem)?;
+        // SAFETY: `pem` vive durante la llamada; libre copia los certificados.
+        check(unsafe { ffi::sp_tls_add_ca_pem(pem.as_ptr()) })
+    }
+
+    /// Servidores DNS para las búsquedas SRV/NAPTR (Android: libre no los detecta solo).
+    pub fn set_dns_servers(&self, servers: &[String]) -> Result<()> {
+        let valid: Vec<&str> = servers
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| s.parse::<std::net::IpAddr>().is_ok())
+            .collect();
+        if valid.is_empty() {
+            return Err(Error::Invalid("sin servidores DNS válidos".into()));
+        }
+        let list = cstring(&valid.join(","))?;
+        // SAFETY: `list` vive durante la llamada; el shim la copia.
+        check(unsafe { ffi::sp_set_dns_servers(list.as_ptr()) })
+    }
+
+    /// La red cambió (Wi-Fi <-> datos, VPN): recrea los transportes y re-registra.
+    pub fn network_changed(&self) -> Result<()> {
+        // SAFETY: llamada FFI sin punteros.
+        check(unsafe { ffi::sp_network_changed() })
+    }
+
     pub fn hangup_all(&self) {
         // SAFETY: llamada FFI sin punteros.
         unsafe { ffi::sp_hangup_all() }

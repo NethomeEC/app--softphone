@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/account_store.dart';
 import '../core/softphone_controller.dart';
+import '../l10n/gen/app_localizations.dart';
 
 final _hostRe = RegExp(r'^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$');
 final _hostPortRe = RegExp(r'^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$');
@@ -90,13 +91,28 @@ class _AccountScreenState extends State<AccountScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  String? _optionalHostPort(AppLocalizations l, String? v) {
+    final t = v?.trim() ?? '';
+    if (t.isEmpty) return null;
+    final m = _hostPortRe.firstMatch(t);
+    if (m == null) return l.hostPortFormat;
+    final port = m.group(2);
+    if (port != null) {
+      final p = int.parse(port.substring(1));
+      if (p == 0 || p > 65535) return l.invalidPort;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final hasAccount = widget.controller.account != null;
     final scheme = Theme.of(context).colorScheme;
     final insecure = _transport != SipTransport.tls;
+    const gap = SizedBox(height: 12);
     return Scaffold(
-      appBar: AppBar(title: const Text('Cuenta SIP')),
+      appBar: AppBar(title: Text(l.accountTitle)),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
@@ -108,44 +124,45 @@ class _AccountScreenState extends State<AccountScreen> {
                 TextFormField(
                   controller: _host,
                   decoration: InputDecoration(
-                    labelText: 'Dominio o servidor SIP',
-                    hintText: 'pbx.ejemplo.com',
-                    helperText: _transport == SipTransport.tls
-                        ? 'Con TLS debe coincidir con el certificado del servidor'
-                        : null,
+                    labelText: l.serverLabel,
+                    hintText: l.serverHint,
+                    helperText: _transport == SipTransport.tls ? l.serverTlsHelper : null,
                   ),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  validator: (v) => _hostRe.hasMatch(v?.trim() ?? '') ? null : 'Servidor inválido',
+                  validator: (v) => _hostRe.hasMatch(v?.trim() ?? '') ? null : l.invalidServer,
                 ),
+                gap,
                 TextFormField(
                   controller: _ext,
-                  decoration: const InputDecoration(labelText: 'Usuario / extensión'),
+                  decoration: InputDecoration(labelText: l.userLabel),
                   autocorrect: false,
-                  validator: (v) => _userRe.hasMatch(v?.trim() ?? '') ? null : 'Usuario inválido',
+                  validator: (v) => _userRe.hasMatch(v?.trim() ?? '') ? null : l.invalidUser,
                 ),
+                gap,
                 TextFormField(
                   controller: _secret,
                   obscureText: !_showSecret,
                   autocorrect: false,
                   enableSuggestions: false,
                   decoration: InputDecoration(
-                    labelText: 'Contraseña',
-                    helperText: hasAccount ? 'Déjala vacía para mantener la actual' : null,
+                    labelText: l.passwordLabel,
+                    helperText: hasAccount ? l.passwordKeep : null,
                     suffixIcon: IconButton(
-                      tooltip: _showSecret ? 'Ocultar' : 'Mostrar',
+                      tooltip: _showSecret ? l.hide : l.show,
                       icon: Icon(_showSecret ? Icons.visibility_off : Icons.visibility),
                       onPressed: () => setState(() => _showSecret = !_showSecret),
                     ),
                   ),
-                  validator: (v) => (v?.isNotEmpty ?? false) || hasAccount ? null : 'Requerida',
+                  validator: (v) => (v?.isNotEmpty ?? false) || hasAccount ? null : l.required,
                 ),
+                gap,
                 TextFormField(
                   controller: _name,
-                  decoration: const InputDecoration(labelText: 'Nombre visible (opcional)'),
+                  decoration: InputDecoration(labelText: l.displayNameLabel),
                 ),
                 const SizedBox(height: 20),
-                Text('Transporte', style: Theme.of(context).textTheme.labelLarge),
+                Text(l.transportLabel, style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
                 SegmentedButton<SipTransport>(
                   segments: const [
@@ -163,32 +180,30 @@ class _AccountScreenState extends State<AccountScreen> {
                     _srtp = defaultSrtpFor(_transport);
                   }),
                 ),
+                gap,
                 TextFormField(
                   controller: _port,
                   decoration: InputDecoration(
-                    labelText: 'Puerto (opcional)',
+                    labelText: l.portLabel,
                     hintText: _transport == SipTransport.tls ? '5061' : '5060',
-                    helperText: 'Vacío: el del transporte o el que indique el DNS (SRV)',
+                    helperText: l.portHelper,
                   ),
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return null;
                     final p = int.tryParse(v);
-                    return p != null && p > 0 && p < 65536 ? null : 'Puerto inválido';
+                    return p != null && p > 0 && p < 65536 ? null : l.invalidPort;
                   },
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<SrtpPolicy>(
                   initialValue: _srtp,
-                  decoration: const InputDecoration(labelText: 'Cifrado del audio (SRTP)'),
-                  items: const [
-                    DropdownMenuItem(value: SrtpPolicy.mandatory, child: Text('Obligatorio')),
-                    DropdownMenuItem(
-                      value: SrtpPolicy.optional,
-                      child: Text('Opcional (si el servidor lo admite)'),
-                    ),
-                    DropdownMenuItem(value: SrtpPolicy.disabled, child: Text('Desactivado')),
+                  decoration: InputDecoration(labelText: l.srtpLabel),
+                  items: [
+                    DropdownMenuItem(value: SrtpPolicy.mandatory, child: Text(l.srtpMandatory)),
+                    DropdownMenuItem(value: SrtpPolicy.optional, child: Text(l.srtpOptional)),
+                    DropdownMenuItem(value: SrtpPolicy.disabled, child: Text(l.srtpDisabled)),
                   ],
                   onChanged: (v) => setState(() => _srtp = v ?? _srtp),
                 ),
@@ -198,56 +213,52 @@ class _AccountScreenState extends State<AccountScreen> {
                     margin: const EdgeInsets.only(top: 16),
                     child: ListTile(
                       leading: const Icon(Icons.warning_amber_rounded),
-                      title: Text('${_transport.name.toUpperCase()} no cifra la señalización'),
-                      subtitle: const Text(
-                        'Usuario, números marcados y claves del audio viajan sin cifrar. '
-                        'Usa TLS si tu servidor lo permite.',
-                      ),
+                      title: Text(l.insecureTransportTitle(_transport.name.toUpperCase())),
+                      subtitle: Text(l.insecureTransportBody),
                     ),
                   ),
                 const SizedBox(height: 8),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
-                  title: const Text('Opciones avanzadas'),
+                  title: Text(l.advancedOptions),
                   initiallyExpanded: _advanced,
                   children: [
                     TextFormField(
                       controller: _authUser,
-                      decoration: const InputDecoration(
-                        labelText: 'Usuario de autenticación',
-                        helperText: 'Sólo si es distinto del usuario / extensión',
+                      decoration: InputDecoration(
+                        labelText: l.authUserLabel,
+                        helperText: l.authUserHelper,
                       ),
                       autocorrect: false,
                       validator: (v) => (v?.trim().isEmpty ?? true) || _userRe.hasMatch(v!.trim())
                           ? null
-                          : 'Usuario inválido',
+                          : l.invalidUser,
                     ),
+                    gap,
                     TextFormField(
                       controller: _proxy,
-                      decoration: const InputDecoration(
-                        labelText: 'Proxy de salida',
-                        hintText: 'proxy.ejemplo.com:5060',
-                      ),
+                      decoration: InputDecoration(labelText: l.proxyLabel, hintText: l.proxyHint),
                       autocorrect: false,
                       keyboardType: TextInputType.url,
-                      validator: _optionalHostPort,
+                      validator: (v) => _optionalHostPort(l, v),
                     ),
+                    gap,
                     TextFormField(
                       controller: _stun,
-                      decoration: const InputDecoration(
-                        labelText: 'Servidor STUN',
-                        hintText: 'stun.ejemplo.com:3478',
-                        helperText: 'Ayuda con el audio detrás de NAT',
+                      decoration: InputDecoration(
+                        labelText: l.stunLabel,
+                        hintText: l.stunHint,
+                        helperText: l.stunHelper,
                       ),
                       autocorrect: false,
                       keyboardType: TextInputType.url,
-                      validator: _optionalHostPort,
+                      validator: (v) => _optionalHostPort(l, v),
                     ),
                     const SizedBox(height: 8),
                   ],
                 ),
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _save, child: const Text('Guardar y conectar')),
+                FilledButton(onPressed: _save, child: Text(l.saveAndConnect)),
                 if (hasAccount) ...[
                   const SizedBox(height: 8),
                   OutlinedButton(
@@ -255,7 +266,7 @@ class _AccountScreenState extends State<AccountScreen> {
                       await widget.controller.logout();
                       if (context.mounted) Navigator.of(context).pop();
                     },
-                    child: const Text('Cerrar sesión (borra la contraseña)'),
+                    child: Text(l.logout),
                   ),
                 ],
               ],
@@ -264,18 +275,5 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
       ),
     );
-  }
-
-  static String? _optionalHostPort(String? v) {
-    final t = v?.trim() ?? '';
-    if (t.isEmpty) return null;
-    final m = _hostPortRe.firstMatch(t);
-    if (m == null) return 'Formato: host o host:puerto';
-    final port = m.group(2);
-    if (port != null) {
-      final p = int.parse(port.substring(1));
-      if (p == 0 || p > 65535) return 'Puerto inválido';
-    }
-    return null;
   }
 }

@@ -10,7 +10,7 @@ Guía para Claude Code (y para quien trabaje en el repo). Mantener actualizado c
 - **Sin integración con la plataforma de Nethome.** El login con Google, el NMS, Chatwoot y las llamadas de WhatsApp van en **otra app** para el personal de Nethome (repo aparte). `docs/adr/0001-whatsapp-calling-freepbx.md`, `docs/whatsapp/` y `scripts/whatsapp/` pertenecen a esa app y deben moverse allí.
 - Sin servicios propios: la app sólo habla con el servidor SIP que configura el usuario (y STUN si lo indica). Nada de analíticas, anuncios ni cuentas.
 - Referencia funcional: **Linphone** y clientes como Zoiper/Groundwire (qué hacen y cómo lo presentan), no su código.
-- Idioma: código, identificadores y commits en inglés; documentación y UI en español (i18n es/en pendiente).
+- Idioma: código, identificadores y commits en inglés; documentación en español. UI traducida a **es, en, pt (Brasil), fr, de, it** (`app/lib/l10n/*.arb`, plantilla `app_es.arb`); el usuario puede forzar el idioma en Ajustes.
 - Identificadores: bundle id / applicationId **`ec.nethome.librevoice`** (no cambiar una vez publicado). Paquete Dart `librevoice`.
 
 ## Stack
@@ -21,7 +21,7 @@ Guía para Claude Code (y para quien trabaje en el repo). Mantener actualizado c
 | Núcleo | **Rust** (`core/`) | Estados de cuentas/llamadas, validación de entradas, eventos. Testeable sin UI. |
 | Motor SIP/media | **baresip + libre 4.14** (C, BSD-3) enlazados estáticamente | Licencia compatible con App Store; TLS (OpenSSL), SRTP/SDES, Opus, audio nativo por plataforma. |
 | Puente Dart ↔ Rust | **flutter_rust_bridge 2.13** | API async + `Stream` de eventos generados. |
-| Glue nativo | Swift (iOS/macOS), Kotlin (Android) | CallKit/PushKit, ConnectionService, permisos (pendiente). |
+| Glue nativo | Swift (iOS), Kotlin (Android) | CallKit, ConnectionService, notificaciones, servicio en primer plano, rutas de audio, red. Canal `librevoice/system`. |
 
 Flujo: `Flutter UI ⇄ flutter_rust_bridge ⇄ softphone-core (Rust) ⇄ baresip-sys (shim C) ⇄ baresip/libre`.
 La UI **nunca** habla con baresip directamente; todo pasa por `softphone-core`.
@@ -38,11 +38,18 @@ core/                          Cargo workspace
 app/                           Proyecto Flutter (android/ ios/ linux/ macos/ windows/)
   rust/                        crate softphone_ffi: API para Flutter (src/api/softphone.rs)
   rust_builder/                plugin cargokit generado por flutter_rust_bridge (podspecs editados: frameworks + resolv)
-  lib/core/                    SoftphoneController (estado), AccountStore (prefs + secure storage), CallHistoryStore
-  lib/ui/                      pantallas: home (teclado / recientes), llamada, cuenta, logs
+  lib/core/                    SoftphoneController (estado), AccountStore (prefs + secure storage), CallHistoryStore,
+                               CertificateStore (CAs propias), CallIntegration (canal nativo), AppSettings
+  lib/ui/                      pantallas: home (teclado / recientes), llamada, ajustes, cuenta, certificados, audio, logs
+  lib/l10n/                    textos (ARB); lib/l10n/gen/ lo genera `flutter gen-l10n`
+  android/.../librevoice/      Kotlin: LibreVoiceApp (motor Flutter en caché), SystemBridge, SipConnectionService,
+                               SipConnection, CallService (primer plano), CallNotifications, Ringer, receptores
+  ios/Runner/AppDelegate.swift CallKitBridge (CallKit, sesión de audio, red)
+  integration_test/            tests con el motor real; test_stores.dart aísla los datos del usuario
   lib/src/rust/                GENERADO por flutter_rust_bridge_codegen: no editar a mano
   assets/certs/cacert.pem      bundle de CAs de Mozilla que se pasa a OpenSSL en todas las plataformas
-scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh
+scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
+                               test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py
 third_party/                   (ignorado en git) src/ (fuentes), build/<destino>/ (OpenSSL + Opus + libre + baresip)
 ```
 
@@ -70,20 +77,26 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 - **SRTP** (SDES) por cuenta: obligatorio (`srtp-mand`, defecto con TLS), opcional (`srtp`, defecto con UDP/TCP) o desactivado. La UI avisa de que UDP/TCP no cifran la señalización y marca las llamadas sin cifrar.
 - Llamar / contestar / rechazar / colgar, mute, hold, DTMF (`dtmfmode=auto`: RFC 4733 o SIP INFO).
 - Historial local (JSON en el directorio de soporte, máx. 500): entrantes, salientes, perdidas (badge), rechazadas, canceladas; volver a llamar; borrar.
-- Logs con `Authorization`, `Proxy-Authorization` y `a=crypto` redactados.
+- **CAs propias** (Ajustes › Certificados de confianza): importar PEM/DER (varios por archivo), ver CN, caducidad y huella SHA-256; se añaden en caliente (`sp_tls_add_ca_pem`) y se guardan en `trusted_cas.json`; quitar una reinicia el motor. La verificación TLS nunca se desactiva.
+- **Android**: ConnectionService autogestionado (Telecom conoce las llamadas: audio, Bluetooth, coche, prioridad frente a llamadas móviles), notificación de llamada entrante a pantalla completa (`CallStyle`), timbre y vibración propios (`Ringer`), servicio en primer plano: `specialUse` sin llamada (cuenta registrada en segundo plano, se desactiva en Ajustes) y `phoneCall|microphone` durante la llamada; arranque tras reiniciar (`BootReceiver`); motor de Flutter en caché para que la llamada llegue con la actividad cerrada.
+- **iOS**: CallKit (pantalla de llamada del sistema, Recientes, Bluetooth, DTMF/hold/mute del sistema). Sólo recibe llamadas con la app abierta (no hay PushKit).
+- **Altavoz y Bluetooth**: Android vía Telecom (`setAudioRoute` / `requestCallEndpointChange` en 34+), iOS vía `AVAudioSession`. La pantalla de llamada muestra un botón de altavoz o, si hay más salidas, un selector.
+- **Escritorio**: elegir micrófono y salida (Ajustes › Dispositivos de audio), persistido por nombre.
+- Re-registro al cambiar de red (Android `ConnectivityManager`, iOS `NWPathMonitor` → `sp_network_changed`).
+- Idiomas: es, en, pt, fr, de, it.
+- Logs con `Authorization`, `Proxy-Authorization` y `a=crypto` redactados; pantalla de logs con todo el texto seleccionable y "Copiar todo".
 
 **1.0 (para tiendas)**
-- CallKit (iOS) y ConnectionService autogestionado (Android); pantalla de llamada del sistema.
-- Entrantes en segundo plano: Android con servicio en primer plano y registro persistente; iOS sólo con push (decidir: pasarela RFC 8599 o servicio propio; sin push, iOS sólo recibe con la app abierta).
-- Altavoz / Bluetooth / ruta de audio; tono de llamada y vibración.
-- Re-registro al cambiar de red (`uag_reset_transp` o módulo `netroam`).
-- CA propia o fijar certificado (FreePBX autofirmado) sin desactivar la verificación.
-- i18n es/en. Fichas de tienda, política de privacidad, capturas.
+- Probar llamadas reales con audio en Android e iOS (altavoz, Bluetooth, eco) contra una PBX.
+- Android: pedir exención de optimización de batería (Doze) para el modo segundo plano; revisar en Play la justificación del servicio `specialUse`.
+- iOS: `NSMicrophoneUsageDescription` traducido (`InfoPlist.strings` por idioma: hay que añadirlos al proyecto de Xcode). CallKit no se permite en China: excluir ese país o desactivarlo allí.
+- Fichas de tienda, política de privacidad, capturas, icono.
 
 **Después**
+- Push en iOS (pasarela RFC 8599 o servicio propio) para recibir con la app cerrada.
 - Varias cuentas; contactos del sistema y favoritos; búsqueda al marcar.
 - Transferencia ciega/atendida (REFER), segunda llamada, conferencia a 3.
-- MWI (buzón de voz), G.722 (`libg722`), orden de codecs, selección de dispositivos en escritorio (el shim ya los lista).
+- MWI (buzón de voz), G.722 (`libg722`), orden de codecs.
 - Aprovisionamiento por QR/URL; calidad de llamada (jitter/pérdida).
 - Windows/Linux; integración de escritorio (tray, notificaciones, `sip:`/`tel:`).
 
@@ -103,9 +116,12 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 - Una sola instancia por proceso. `sp_init` crea un hilo que ejecuta `libre_init` + `baresip_init` + `ua_init` + `conf_modules` y luego `re_main`; `sp_destroy` hace `re_cancel` y espera al hilo.
 - Desde cualquier otro hilo, llamar a baresip sólo entre `re_thread_enter()`/`re_thread_leave()` (lo hace el shim; no llamar a baresip desde otro sitio). `re_thread_async_init` es necesario para que los timers se atiendan tras un `leave`.
 - Los eventos (`bevent`) llegan en el hilo de re: el callback sólo convierte y envía por canal; no bloquear ni volver a llamar a `sp_*`.
-- El shim se compila con las **mismas `-D`** que baresip (`lib/baresip-defines.txt`, generado por `lib-deps.sh` desde `compile_commands.json`): cambian el layout de structs como `struct sa`.
+- El shim se compila con las **mismas `-D`** que baresip (`lib/baresip-defines.txt`, generado por `lib-deps.sh` desde `compile_commands.json`): cambian el layout de structs como `struct sa`. Además libre y baresip deben compilarse con las mismas opciones de libre (`RE_OPTS` en `lib-deps.sh`; el script aborta si sus `HAVE_*`/`USE_*` difieren). Con `USE_UNIXSOCK` distinto, baresip leía mal los mensajes SIP: el registro nunca se completaba y los OPTIONS se contestaban 501.
+- `sp_destroy` programa `re_cancel()` en el hilo del bucle (timer): llamado entre `re_thread_enter/leave` deja el candado tomado y el cierre se bloquea.
+- Configuración fija del motor (en `shim.c`): `call_accept yes` (si no, baresip no contesta 180 a las entrantes y la llamada nunca llega), `dns_getaddrinfo yes` (resolvedor del sistema: hosts, VPN, DNS privado), `sip_verify_server yes`. La ruta de CAs se asigna directamente en `conf_config()->sip.cafile`: el parser de configuración corta en el primer espacio ("Application Support").
+- Android no tiene `resolv.conf`: libre no encuentra servidores DNS. La app pasa los de la red activa (`sp_set_dns_servers`) al arrancar y al cambiar de red; los nombres se resuelven con `getaddrinfo`.
 - Módulos estáticos: `g711 opus srtp stun turn ice auconv auresamp` + el de audio de la plataforma. Los scripts abortan si falta `opus`, `srtp` o el de audio, y si libre queda sin OpenSSL.
-- iOS + CallKit (pendiente): no abrir el audio hasta `provider(_:didActivate:)`; cerrar en `didDeactivate`.
+- iOS + CallKit: baresip puede abrir el audio antes de `provider(_:didActivate:)`; al activarse la sesión, Dart reabre los dispositivos (`setAudioDevices(-1, -1)`).
 - Versiones fijadas en `scripts/versions.env`.
 
 ## Convenciones
@@ -134,11 +150,17 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 # Núcleo Rust
 cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings
 
+# Pruebas sin PBX real (registrar TLS local en Python): registro, OPTIONS y llamada entrante
+./scripts/test-registration.sh
+./scripts/test-android-incoming.sh emulator-5554 [reject|answer]   # Telecom, notificación, altavoz
+#   iOS/macOS: flutter test integration_test/incoming_call_test.dart -d <id> --dart-define=FAKE_PBX_CA=<pem base64> ...
+
 # CLI de pruebas (contraseña por SOFTPHONE_SECRET o prompt sin eco; --log-level 5 = mensajes SIP redactados)
 cd core && cargo run -p softphone-cli -- --host pbx.ejemplo.com --ext 1001 --transport tls --log-level 5
 
 # App
 cd app && flutter_rust_bridge_codegen generate   # tras cambiar app/rust/src/api/*
+cd app && flutter gen-l10n                        # tras cambiar lib/l10n/*.arb (también lo hace flutter run/build)
 cd app && flutter analyze && flutter test
 cd app && flutter run -d macos
 cd app && flutter test integration_test -d macos # arranca el motor SIP real (también -d <emulador|simulador>)
@@ -161,7 +183,12 @@ Gotchas:
 - Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante) y `device.audio-input`; `NSMicrophoneUsageDescription` en Info.plist.
 - Contraseña en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo.
 - Verificación TLS: la app copia `assets/certs/cacert.pem` (Mozilla) al directorio de soporte en cada arranque y lo pasa al motor, en todas las plataformas.
-- Permiso de micrófono: `permission_handler` en Android/iOS antes de llamar/contestar (Podfile define `PERMISSION_MICROPHONE=1`).
+- Permiso de micrófono: `permission_handler` en Android/iOS antes de llamar/contestar (Podfile define `PERMISSION_MICROPHONE=1`). Si ya está concedido no se pide (al contestar desde segundo plano no hay actividad).
+- Android: con ConnectionService autogestionado el sistema no hace sonar nada: timbre y notificación los pone la app. Contestar desde la notificación abre la actividad (así el micrófono y el servicio `phoneCall|microphone` están permitidos).
+- Android: `LibreVoiceApp` ejecuta el `main` de Dart al crear el proceso (también al arrancar por `BootReceiver` o el servicio); `MainActivity` se engancha a ese motor (`getCachedEngineId`).
+- iOS: CallKit exige el modo de fondo `voip` en `UIBackgroundModes` (si no, rechaza la app: "hasVoIPBackgroundMode: 0").
+- Tests de integración: comparten contenedor con la app instalada. Usar `integration_test/test_stores.dart` (almacenes en memoria/temporales); nunca el `AccountStore` real (sobrescribiría la cuenta y en macOS pediría el llavero).
+- Registrar de prueba: el SDP anuncia `203.0.113.10`; con `127.0.0.1` baresip no encuentra dirección local y responde 500. En el emulador se usa `adb reverse` y `localhost`.
 
 ## Publicación
 
@@ -172,5 +199,5 @@ Gotchas:
 
 ## Decisiones abiertas
 
-1. **Push en iOS** para recibir llamadas con la app cerrada: sin un servidor no es posible. Opciones: pasarela push propia (RFC 8599) operada por Nethome, o documentar que en iOS sólo se reciben llamadas con la app abierta.
-2. **Certificados autofirmados**: importar CA vs. fijar huella del certificado (TOFU con confirmación explícita).
+1. **Push en iOS** para recibir llamadas con la app cerrada: sin un servidor no es posible. Por ahora (decisión 2026-12-18) iOS sólo recibe con la app abierta. Opciones futuras: pasarela push propia (RFC 8599) operada por Nethome.
+2. **Certificados autofirmados**: implementada la importación de la CA. Fijar la huella del certificado (TOFU con confirmación) queda como posible mejora.

@@ -15,17 +15,22 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 - Cifrado del audio **SRTP** (SDES) obligatorio, opcional o desactivado. Cada llamada muestra si el audio va cifrado.
 - Llamar, contestar, rechazar, colgar, silenciar, espera y teclado DTMF (RFC 4733 con SIP INFO como alternativa).
 - **Historial de llamadas** local: perdidas, entrantes y salientes, con duración; tocar una entrada vuelve a llamar.
+- **Pantalla de llamada del sistema**: CallKit en iPhone/iPad y ConnectionService en Android (llamadas en Recientes, Bluetooth, coche, reloj).
+- **Recibir llamadas en segundo plano en Android** (con una notificación permanente que puedes desactivar). En iPhone/iPad, de momento, sólo con la app abierta.
+- **Altavoz, Bluetooth y auriculares** en móvil; elección de micrófono y salida en escritorio.
+- **Certificados propios**: importa la CA de tu centralita si usa un certificado autofirmado, sin desactivar la verificación TLS.
 - Codecs Opus y G.711 (PCMU/PCMA).
 - Cancelación de eco del sistema en iPhone/iPad y Android.
+- Idiomas: español, inglés, portugués (Brasil), francés, alemán e italiano.
 - Pantalla de registros (logs) para diagnóstico, con contraseñas y claves de cifrado ocultas.
 
 ## Plataformas
 
 | Plataforma | Dispositivos | Mínimo | Estado |
 |---|---|---|---|
-| Android | teléfonos, tablets, plegables, Chromebooks | Android 9 (API 28) | compila y arranca |
-| iOS / iPadOS | iPhone, iPad | iOS 15 | compila y arranca |
-| macOS | Mac Apple Silicon e Intel | macOS 12 | compila y arranca |
+| Android | teléfonos, tablets, plegables, Chromebooks | Android 9 (API 28) | probado en emulador: registro, llamada entrante, notificación, altavoz |
+| iOS / iPadOS | iPhone, iPad | iOS 15 | probado en simulador: registro y llamada entrante con CallKit |
+| macOS | Mac Apple Silicon e Intel | macOS 12 | probado: registro TLS y llamadas contra FreePBX; llamada entrante de prueba |
 | Windows | PC x64 / ARM64 | Windows 10 | pendiente |
 | Linux | PC x64 / ARM64 | — | pendiente |
 
@@ -38,7 +43,7 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 ## Seguridad
 
 - **Usa TLS si tu servidor lo permite.** Con UDP o TCP la señalización va sin cifrar: usuario, números marcados y las claves SRTP (SDES) viajan en claro, así que el cifrado del audio sólo protege de verdad con TLS. La app lo advierte al elegir UDP/TCP.
-- Con TLS la app no permite desactivar la verificación del certificado. Si tu centralita usa un certificado autofirmado, de momento no podrás conectar por TLS (está en la hoja de ruta poder importar tu CA).
+- Con TLS la app no permite desactivar la verificación del certificado. Si tu centralita usa un certificado autofirmado, importa su CA en **Ajustes › Certificados de confianza**.
 
 ### Ejemplo: extensión de FreePBX con TLS + SRTP
 
@@ -84,19 +89,27 @@ Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.
 ## Hoja de ruta
 
 **1.0 (tiendas)**
-- Integración con el sistema: CallKit (iOS) y ConnectionService (Android).
-- Llamadas entrantes con la app en segundo plano: servicio en primer plano en Android; en iOS requiere notificaciones push.
-- Altavoz y Bluetooth, tono de llamada y vibración.
-- Re-registro al cambiar de red (Wi-Fi ↔ datos).
-- Importar una CA propia o fijar el certificado del servidor.
-- Interfaz en español e inglés.
+- Pruebas de audio real en teléfonos (altavoz, Bluetooth, eco) y ajustes finales.
+- Android: exención de optimización de batería para el modo segundo plano.
+- Fichas de tienda, política de privacidad, capturas e icono.
 
 **Después**
+- Notificaciones push en iPhone/iPad para recibir llamadas con la app cerrada.
 - Varias cuentas, contactos del sistema y favoritos.
 - Transferencia, segunda llamada y conferencia a tres.
-- Buzón de voz (MWI), G.722, orden de codecs, selección de dispositivos de audio en escritorio.
+- Buzón de voz (MWI), G.722 y orden de codecs.
 - Aprovisionamiento por código QR.
 - Windows y Linux; integración de escritorio (bandeja, notificaciones, enlaces `sip:`/`tel:`).
+
+## Pruebas
+
+Sin centralita real: `scripts/testing/fake_registrar.py` es un registrar SIP mínimo sobre TLS.
+
+```bash
+./scripts/test-registration.sh                       # registro, OPTIONS y llamada entrante (CLI)
+./scripts/test-android-incoming.sh emulator-5554     # Android: Telecom, notificación y rechazo
+./scripts/test-android-incoming.sh emulator-5554 answer   # contestar, altavoz y colgar remoto
+```
 
 ## Licencia
 

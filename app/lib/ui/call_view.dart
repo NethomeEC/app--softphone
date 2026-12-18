@@ -2,9 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/call_integration.dart';
 import '../core/softphone_controller.dart';
+import '../l10n/gen/app_localizations.dart';
 import '../src/rust/api/softphone.dart' show CallStatus, MediaStatus;
 import 'dialer.dart';
+import 'recents.dart' show formatDuration;
 
 /// Llamada entrante, saliente o en curso.
 class CallView extends StatefulWidget {
@@ -33,35 +36,76 @@ class _CallViewState extends State<CallView> {
     super.dispose();
   }
 
-  String _statusText(CallInfo c) {
-    if (c.ended) return 'Llamada finalizada${c.endReason != null ? ' (${c.endReason})' : ''}';
-    if (c.held) return 'En espera';
-    if (c.media == MediaStatus.remoteHold) return 'En espera (remoto)';
+  String _statusText(AppLocalizations l, CallInfo c) {
+    if (c.ended) {
+      final reason = c.endCode >= 300 ? '${c.endCode} ${c.endReason}'.trim() : '';
+      return reason.isEmpty ? l.callEnded : l.callEndedReason(reason);
+    }
+    if (c.held) return l.callOnHold;
+    if (c.media == MediaStatus.remoteHold) return l.callRemoteHold;
     return switch (c.status) {
-      CallStatus.calling => 'Llamando…',
-      CallStatus.incoming => 'Llamada entrante',
-      CallStatus.early => c.incoming ? 'Llamada entrante' : 'Sonando…',
-      CallStatus.connecting => 'Conectando…',
-      CallStatus.confirmed => _elapsed(c.connectedAt),
-      CallStatus.disconnected => 'Llamada finalizada',
+      CallStatus.calling => l.callCalling,
+      CallStatus.incoming => l.callIncoming,
+      CallStatus.early => c.incoming ? l.callIncoming : l.callRinging,
+      CallStatus.connecting => l.callConnecting,
+      CallStatus.confirmed =>
+        c.connectedAt == null
+            ? l.callInProgress
+            : formatDuration(DateTime.now().difference(c.connectedAt!)),
+      CallStatus.disconnected => l.callEnded,
     };
   }
 
-  static String _elapsed(DateTime? since) {
-    if (since == null) return 'En curso';
-    final d = DateTime.now().difference(since);
-    final m = d.inMinutes.toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
+  static String routeLabel(AppLocalizations l, AudioRoute r, String? bluetoothName) => switch (r) {
+    AudioRoute.earpiece => l.routeEarpiece,
+    AudioRoute.speaker => l.routeSpeaker,
+    AudioRoute.bluetooth => bluetoothName ?? l.routeBluetooth,
+    AudioRoute.headset => l.routeHeadset,
+  };
+
+  static IconData routeIcon(AudioRoute r) => switch (r) {
+    AudioRoute.earpiece => Icons.phone_in_talk,
+    AudioRoute.speaker => Icons.volume_up,
+    AudioRoute.bluetooth => Icons.bluetooth_audio,
+    AudioRoute.headset => Icons.headset,
+  };
+
+  Future<void> _pickRoute(BuildContext context) async {
+    final l = AppLocalizations.of(context);
+    final routes = widget.controller.audioRoutes;
+    final picked = await showModalBottomSheet<AudioRoute>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(l.audioRouteTitle, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final r in AudioRoute.values)
+              if (routes.available.contains(r))
+                ListTile(
+                  leading: Icon(routeIcon(r)),
+                  title: Text(routeLabel(l, r, routes.bluetoothName)),
+                  trailing: routes.current == r ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.of(context).pop(r),
+                ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) await widget.controller.setAudioRoute(picked);
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final c = widget.call;
     final ctl = widget.controller;
     final text = Theme.of(context).textTheme;
-    final ringing = c.incoming && (c.status == CallStatus.incoming || c.status == CallStatus.early);
     final active = c.status == CallStatus.confirmed && !c.ended;
+    final routes = ctl.audioRoutes;
 
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -72,12 +116,12 @@ class _CallViewState extends State<CallView> {
           const SizedBox(height: 16),
           Text(c.remote, style: text.headlineSmall, textAlign: TextAlign.center),
           const SizedBox(height: 8),
-          Text(_statusText(c), style: text.titleMedium),
+          Text(_statusText(l, c), style: text.titleMedium, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           if (c.media != MediaStatus.none)
             Chip(
               avatar: Icon(c.secure ? Icons.lock : Icons.lock_open, size: 18),
-              label: Text(c.secure ? 'Audio cifrado (SRTP)' : 'Audio sin cifrar'),
+              label: Text(c.secure ? l.audioEncrypted : l.audioNotEncrypted),
               backgroundColor: c.secure ? null : Theme.of(context).colorScheme.errorContainer,
             ),
           Expanded(
@@ -85,29 +129,52 @@ class _CallViewState extends State<CallView> {
                 ? Dialer(onKey: (k) => ctl.dtmf(k))
                 : const SizedBox.shrink(),
           ),
-          if (active)
+          if (!c.ended && !c.ringing)
             Wrap(
               spacing: 16,
+              runSpacing: 12,
+              alignment: WrapAlignment.center,
               children: [
                 _Toggle(
                   icon: c.muted ? Icons.mic_off : Icons.mic,
-                  label: 'Silencio',
+                  label: l.actionMute,
                   on: c.muted,
-                  onTap: ctl.toggleMute,
+                  onTap: active ? ctl.toggleMute : null,
                 ),
-                _Toggle(icon: Icons.pause, label: 'Espera', on: c.held, onTap: ctl.toggleHold),
+                if (routes.available.length >= 2)
+                  routes.needsPicker
+                      ? _Toggle(
+                          icon: routeIcon(routes.current ?? AudioRoute.earpiece),
+                          label: routes.current == null
+                              ? l.actionAudio
+                              : routeLabel(l, routes.current!, routes.bluetoothName),
+                          on: routes.current != null && routes.current != AudioRoute.earpiece,
+                          onTap: () => _pickRoute(context),
+                        )
+                      : _Toggle(
+                          icon: Icons.volume_up,
+                          label: l.actionSpeaker,
+                          on: routes.current == AudioRoute.speaker,
+                          onTap: ctl.toggleSpeaker,
+                        ),
+                _Toggle(
+                  icon: Icons.pause,
+                  label: l.actionHold,
+                  on: c.held,
+                  onTap: active ? ctl.toggleHold : null,
+                ),
                 _Toggle(
                   icon: Icons.dialpad,
-                  label: 'Teclado',
+                  label: l.actionKeypad,
                   on: _showKeypad,
-                  onTap: () => setState(() => _showKeypad = !_showKeypad),
+                  onTap: active ? () => setState(() => _showKeypad = !_showKeypad) : null,
                 ),
               ],
             ),
           const SizedBox(height: 24),
           if (c.ended)
-            FilledButton(onPressed: ctl.dismissCall, child: const Text('Cerrar'))
-          else if (ringing)
+            FilledButton(onPressed: ctl.dismissCall, child: Text(l.close))
+          else if (c.ringing)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -115,18 +182,26 @@ class _CallViewState extends State<CallView> {
                   color: Colors.red,
                   icon: Icons.call_end,
                   tag: 'reject',
+                  tooltip: l.actionReject,
                   onTap: ctl.reject,
                 ),
                 _RoundButton(
                   color: Colors.green,
                   icon: Icons.call,
                   tag: 'answer',
+                  tooltip: l.actionAnswer,
                   onTap: ctl.answer,
                 ),
               ],
             )
           else
-            _RoundButton(color: Colors.red, icon: Icons.call_end, tag: 'hangup', onTap: ctl.hangup),
+            _RoundButton(
+              color: Colors.red,
+              icon: Icons.call_end,
+              tag: 'hangup',
+              tooltip: l.actionHangup,
+              onTap: ctl.hangup,
+            ),
           const SizedBox(height: 16),
         ],
       ),
@@ -140,16 +215,25 @@ class _Toggle extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool on;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton.filledTonal(isSelected: on, iconSize: 28, onPressed: onTap, icon: Icon(icon)),
-        Text(label),
-      ],
+    return SizedBox(
+      width: 76,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton.filledTonal(
+            isSelected: on,
+            iconSize: 28,
+            tooltip: label,
+            onPressed: onTap,
+            icon: Icon(icon),
+          ),
+          Text(label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ],
+      ),
     );
   }
 }
@@ -159,18 +243,21 @@ class _RoundButton extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.tag,
+    required this.tooltip,
     required this.onTap,
   });
 
   final Color color;
   final IconData icon;
   final String tag;
+  final String tooltip;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return FloatingActionButton.large(
       heroTag: tag,
+      tooltip: tooltip,
       backgroundColor: color,
       foregroundColor: Colors.white,
       onPressed: onTap,

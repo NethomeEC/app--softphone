@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/gen/app_localizations.dart';
+
 const _keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
 
 /// Teclado numérico. Si [onCall] es null actúa sólo como teclado DTMF ([onKey]).
@@ -58,9 +60,10 @@ class _DialerState extends State<Dialer> {
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9*#+]'))],
                 decoration: InputDecoration(
                   border: InputBorder.none,
-                  hintText: isCallDialer ? 'Número o extensión' : null,
+                  hintText: isCallDialer ? AppLocalizations.of(context).dialHint : null,
                   suffixIcon: isCallDialer
                       ? IconButton(
+                          tooltip: AppLocalizations.of(context).dialDelete,
                           icon: const Icon(Icons.backspace_outlined),
                           onPressed: () {
                             final t = _number.text;
@@ -91,6 +94,7 @@ class _DialerState extends State<Dialer> {
                 const SizedBox(height: 20),
                 FloatingActionButton.large(
                   heroTag: 'call',
+                  tooltip: AppLocalizations.of(context).dialCall,
                   backgroundColor: widget.enabled ? Colors.green : Theme.of(context).disabledColor,
                   foregroundColor: Colors.white,
                   onPressed: widget.enabled ? _call : null,

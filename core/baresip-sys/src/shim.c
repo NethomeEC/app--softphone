@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -68,7 +69,10 @@ static struct {
 	char ca_file[1024];
 
 	struct tmr ready_tmr;
+	struct tmr stop_tmr;
 	struct log logh;
+
+	char tls_err[256];   /* último error de verificación TLS (de los logs de libre) */
 
 	struct ua *accs[SP_MAX_ACC];
 	struct call_slot calls[SP_MAX_CALLS];
@@ -189,10 +193,15 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	switch (ev) {
 
 	case BEVENT_REGISTER_OK:
+		g.tls_err[0] = '\0';
 		emit(SP_EV_REG_STATE, acc, -1, 200, 1, 0, txt, NULL);
 		break;
 
 	case BEVENT_REGISTER_FAIL:
+		if (!leading_code(txt) && g.tls_err[0]) {
+			emit(SP_EV_TRANSPORT, acc, -1, 0, 0, 0, NULL, g.tls_err);
+			g.tls_err[0] = '\0';
+		}
 		emit(SP_EV_REG_STATE, acc, -1, leading_code(txt), 0, 0, txt, NULL);
 		break;
 
@@ -286,6 +295,27 @@ static void log_handler(uint32_t level, const char *msg)
 	emit(SP_EV_LOG, -1, -1, lv, 0, 0, msg, NULL);
 }
 
+/* Salida de depuración de libre (DEBUG_WARNING...). Guarda el motivo de los fallos de
+ * verificación TLS ("error_string = ...") para explicarlos al fallar el registro. */
+static void dbg_handler(int level, const char *p, size_t len, void *arg)
+{
+	(void)arg;
+	char line[512];
+	size_t n = len < sizeof(line) - 1 ? len : sizeof(line) - 1;
+	memcpy(line, p, n);
+	line[n] = '\0';
+	while (n && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+		line[--n] = '\0';
+
+	const char *e = strstr(line, "error_string = ");
+	if (e)
+		str_ncpy(g.tls_err, e + strlen("error_string = "), sizeof(g.tls_err));
+
+	int lv = level <= DBG_ERR ? 1 : (level <= DBG_WARNING ? 2 : 4);
+	if (lv <= g.log_level)
+		emit(SP_EV_LOG, -1, -1, lv, 0, 0, line, NULL);
+}
+
 static void sip_trace_handler(bool tx, enum sip_transp tp, const struct sa *src,
 			      const struct sa *dst, const uint8_t *pkt, size_t len,
 			      void *arg)
@@ -318,17 +348,33 @@ static void ready_handler(void *arg)
 	init_signal(0);
 }
 
+static void stop_handler(void *arg)
+{
+	(void)arg;
+	re_cancel();
+}
+
 static int setup(void)
 {
 	char *cfg = NULL;
 	int err;
 
+	/* La ruta de CAs NO va en el texto de configuración: el parser de baresip corta
+	 * los valores en el primer espacio ("Application Support"). Se asigna después. */
+	if (strlen(g.ca_file) >= sizeof(conf_config()->sip.cafile))
+		return ENAMETOOLONG;
+
 	err = re_sdprintf(&cfg,
-		"sip_cafile\t%s\n"
 		"sip_verify_server\tyes\n"
 		"sip_transports\tudp,tcp,tls\n"
 		"call_max_calls\t%d\n"
 		"call_hold_other_calls\tno\n"
+		/* Aceptar las entradas en la pila (180 Ringing): si no, baresip espera a que
+		 * otra capa llame a ua_accept() y la llamada nunca llega a la app. */
+		"call_accept\tyes\n"
+		/* A/AAAA con el resolvedor del sistema (hosts, VPN, DNS privado). Los
+		 * servidores para SRV/NAPTR los detecta libre o los pasa la app (Android). */
+		"dns_getaddrinfo\tyes\n"
 		"audio_player\t" AUDIO_MOD ",default\n"
 		"audio_source\t" AUDIO_MOD ",default\n"
 		"audio_alert\t" AUDIO_MOD ",default\n"
@@ -344,7 +390,7 @@ static int setup(void)
 		"module\tstun.so\n"
 		"module\tturn.so\n"
 		"module\tice.so\n",
-		g.ca_file, SP_MAX_CALLS);
+		SP_MAX_CALLS);
 	if (err)
 		return err;
 
@@ -352,6 +398,11 @@ static int setup(void)
 	mem_deref(cfg);
 	if (err)
 		return err;
+
+	struct config_sip *sipcfg = &conf_config()->sip;
+	str_ncpy(sipcfg->cafile, g.ca_file, sizeof(sipcfg->cafile));
+	sipcfg->capath[0] = '\0';
+	sipcfg->verify_server = true; /* nunca se desactiva */
 
 	err = baresip_init(conf_config());
 	if (err)
@@ -385,6 +436,7 @@ static void teardown(void)
 	baresip_close();
 	mod_close();
 	log_unregister_handler(&g.logh);
+	dbg_handler_set(NULL, NULL);
 }
 
 static void *re_thread(void *arg)
@@ -397,6 +449,7 @@ static void *re_thread(void *arg)
 	}
 
 	dbg_init(DBG_WARNING, DBG_NONE);
+	dbg_handler_set(dbg_handler, NULL);
 	log_enable_stdout(false);
 	log_enable_debug(g.log_level >= 4);
 	g.logh.h = log_handler;
@@ -413,11 +466,13 @@ static void *re_thread(void *arg)
 	}
 
 	tmr_init(&g.ready_tmr);
+	tmr_init(&g.stop_tmr);
 	tmr_start(&g.ready_tmr, 0, ready_handler, NULL);
 
 	(void)re_main(NULL);
 
 	tmr_cancel(&g.ready_tmr);
+	tmr_cancel(&g.stop_tmr);
 	for (int i = 0; i < SP_MAX_CALLS; i++)
 		tmr_cancel(&g.calls[i].dtmf_tmr);
 	teardown();
@@ -431,6 +486,12 @@ int sp_init(const sp_config *cfg, sp_event_cb cb, void *user_data)
 		return EINVAL;
 	if (g.running)
 		return EALREADY;
+
+	/* libre sólo avisa si no puede leer las CAs: aquí es un error, sin CAs no hay TLS. */
+	FILE *ca = fopen(cfg->ca_file, "r");
+	if (!ca)
+		return errno ? errno : ENOENT;
+	fclose(ca);
 
 	g.cb = cb;
 	g.ud = user_data;
@@ -465,8 +526,10 @@ int sp_destroy(void)
 {
 	if (!g.running)
 		return 0;
+	/* re_cancel() debe ejecutarse en el hilo del bucle: llamado entre enter/leave
+	 * desactiva "polling" y re_thread_leave() ya no suelta el candado (bloqueo). */
 	re_thread_enter();
-	re_cancel();
+	tmr_start(&g.stop_tmr, 0, stop_handler, NULL);
 	re_thread_leave();
 	pthread_join(g.thread, NULL);
 	g.running = false;
@@ -774,6 +837,46 @@ int sp_audio_set_devs(int capture_dev, int playback_dev)
 		(void)audio_set_player(call_audio(s->call), a->play_mod, a->play_dev);
 	}
 	LEAVE(0);
+}
+
+int sp_tls_add_ca_pem(const char *pem)
+{
+	if (!pem || !*pem)
+		return EINVAL;
+	ENTER();
+	struct tls *tls = uag_tls();
+	if (!tls)
+		LEAVE(ENOTSUP);
+	LEAVE(tls_add_capem(tls, pem));
+}
+
+int sp_set_dns_servers(const char *servers)
+{
+	struct sa srvv[8];
+	size_t n = 0;
+	char buf[512];
+	char *save = NULL;
+
+	if (!servers || strlen(servers) >= sizeof(buf))
+		return EINVAL;
+	str_ncpy(buf, servers, sizeof(buf));
+	for (char *tok = strtok_r(buf, ",", &save); tok && n < RE_ARRAY_SIZE(srvv);
+	     tok = strtok_r(NULL, ",", &save)) {
+		while (*tok == ' ')
+			++tok;
+		if (0 == sa_set_str(&srvv[n], tok, 53))
+			++n;
+	}
+	if (!n)
+		return EINVAL;
+	ENTER();
+	LEAVE(net_use_nameserver(baresip_network(), srvv, n));
+}
+
+int sp_network_changed(void)
+{
+	ENTER();
+	LEAVE(uag_reset_transp(true, true));
 }
 
 void sp_strerror(int status, char *buf, size_t len)
