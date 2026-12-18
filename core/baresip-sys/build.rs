@@ -76,13 +76,17 @@ fn main() {
         .include(&include)
         .include(include.join("re"));
     for def in defines.lines().map(str::trim).filter(|d| !d.is_empty()) {
+        // En Windows (compile_commands de MSVC) las comillas vienen escapadas: \"x\" -> "x".
+        let def = def.replace("\\\"", "\"");
         match def.split_once('=') {
             Some((k, v)) => build.define(k, v),
-            None => build.define(def, None),
+            None => build.define(&def, None),
         };
     }
     build
         .flag_if_supported("-std=c11")
+        // MSVC: C11 para <threads.h> (hilos de libre).
+        .flag_if_supported("/std:c11")
         .warnings(true)
         .compile("softphone_shim");
 
@@ -129,7 +133,7 @@ fn main() {
         "windows" => {
             for l in [
                 "ws2_32", "iphlpapi", "ole32", "winmm", "crypt32", "advapi32", "user32", "bcrypt",
-                "dnsapi", "qwave",
+                "dnsapi", "qwave", "shell32",
             ] {
                 println!("cargo:rustc-link-lib={l}");
             }

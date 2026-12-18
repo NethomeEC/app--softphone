@@ -10,7 +10,6 @@
  */
 #include <errno.h>
 #include <math.h>
-#include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +26,10 @@
 #endif
 
 #include "shim.h"
+
+#if defined(_MSC_VER)
+#define strtok_r strtok_s /* misma firma en MSVC */
+#endif
 
 #if defined(__ANDROID__)
 #define AUDIO_MOD "aaudio"
@@ -57,9 +60,11 @@ struct call_slot {
 
 static struct {
 	bool running;
-	pthread_t thread;
-	pthread_mutex_t mtx;
-	pthread_cond_t cond;
+	/* Hilos de libre (C11 o su emulación): también con MSVC, que no tiene pthread. */
+	thrd_t thread;
+	mtx_t mtx;
+	cnd_t cond;
+	bool sync_ready;
 	bool init_done;
 	int init_err;
 
@@ -80,10 +85,7 @@ static struct {
 	struct ua *accs[SP_MAX_ACC];
 	struct call_slot calls[SP_MAX_CALLS];
 	int next_call_id;
-} g = {
-	.mtx = PTHREAD_MUTEX_INITIALIZER,
-	.cond = PTHREAD_COND_INITIALIZER,
-};
+} g;
 
 
 /* ---------- eventos ---------- */
@@ -344,11 +346,11 @@ static void sip_trace_handler(bool tx, enum sip_transp tp, const struct sa *src,
 
 static void init_signal(int err)
 {
-	pthread_mutex_lock(&g.mtx);
+	mtx_lock(&g.mtx);
 	g.init_err = err;
 	g.init_done = true;
-	pthread_cond_broadcast(&g.cond);
-	pthread_mutex_unlock(&g.mtx);
+	cnd_broadcast(&g.cond);
+	mtx_unlock(&g.mtx);
 }
 
 static void ready_handler(void *arg)
@@ -450,13 +452,13 @@ static void teardown(void)
 	dbg_handler_set(NULL, NULL);
 }
 
-static void *re_thread(void *arg)
+static int re_thread(void *arg)
 {
 	(void)arg;
 	int err = libre_init();
 	if (err) {
 		init_signal(err);
-		return NULL;
+		return 0;
 	}
 
 	dbg_init(DBG_WARNING, DBG_NONE);
@@ -473,7 +475,7 @@ static void *re_thread(void *arg)
 		teardown();
 		libre_close();
 		init_signal(err);
-		return NULL;
+		return 0;
 	}
 
 	tmr_init(&g.ready_tmr);
@@ -488,7 +490,7 @@ static void *re_thread(void *arg)
 		tmr_cancel(&g.calls[i].dtmf_tmr);
 	teardown();
 	libre_close();
-	return NULL;
+	return 0;
 }
 
 int sp_init(const sp_config *cfg, sp_event_cb cb, void *user_data)
@@ -515,17 +517,22 @@ int sp_init(const sp_config *cfg, sp_event_cb cb, void *user_data)
 	g.init_done = false;
 	g.init_err = 0;
 
-	if (pthread_create(&g.thread, NULL, re_thread, NULL))
+	if (!g.sync_ready) {
+		if (mtx_init(&g.mtx, mtx_plain) != thrd_success || cnd_init(&g.cond) != thrd_success)
+			return ENOMEM;
+		g.sync_ready = true;
+	}
+	if (thrd_create(&g.thread, re_thread, NULL) != thrd_success)
 		return EAGAIN;
 
-	pthread_mutex_lock(&g.mtx);
+	mtx_lock(&g.mtx);
 	while (!g.init_done)
-		pthread_cond_wait(&g.cond, &g.mtx);
+		cnd_wait(&g.cond, &g.mtx);
 	int err = g.init_err;
-	pthread_mutex_unlock(&g.mtx);
+	mtx_unlock(&g.mtx);
 
 	if (err) {
-		pthread_join(g.thread, NULL);
+		thrd_join(g.thread, NULL);
 		g.cb = NULL;
 		return err;
 	}
@@ -542,7 +549,7 @@ int sp_destroy(void)
 	re_thread_enter();
 	tmr_start(&g.stop_tmr, 0, stop_handler, NULL);
 	re_thread_leave();
-	pthread_join(g.thread, NULL);
+	thrd_join(g.thread, NULL);
 	g.running = false;
 	g.cb = NULL;
 	g.ud = NULL;

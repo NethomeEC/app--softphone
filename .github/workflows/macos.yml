@@ -1,0 +1,111 @@
+# App de macOS universal (arm64 + x86_64) en .dmg. Ver docs/adr/0002-desktop-distribution.md.
+# Sin credenciales sale un .dmg sin firmar (artefacto de prueba: Gatekeeper lo bloquea). Con los secrets
+# MACOS_CERT_P12 (certificado "Developer ID Application" en .p12, base64) y MACOS_CERT_PASSWORD se firma;
+# con NOTARY_API_KEY (clave .p8 de App Store Connect, base64), NOTARY_KEY_ID y NOTARY_ISSUER_ID además se
+# notariza. Sólo genera artefactos: la release la crea release.yml.
+name: macos
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/macos.yml
+      - scripts/build-deps-macos.sh
+      - scripts/build-macos.sh
+      - scripts/lib-deps.sh
+      - scripts/fetch-sources.sh
+      - scripts/versions.env
+      - core/**
+      - app/**
+      - "!app/android/**"
+      - "!app/ios/**"
+      - "!app/linux/**"
+      - "!app/windows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+      NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+      NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+      DEVELOPMENT_TEAM: 3CUPB28TD8
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Herramientas
+        run: |
+          xcodebuild -version
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Flutter
+        run: |
+          source scripts/versions.env
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --macos
+
+      - name: Caché de dependencias nativas
+        uses: actions/cache@v6
+        with:
+          path: |
+            third_party/build/macos-arm64
+            third_party/build/macos-x86_64
+          key: macos-deps-${{ hashFiles('scripts/versions.env', 'scripts/lib-deps.sh', 'scripts/build-deps-macos.sh', 'scripts/fetch-sources.sh') }}
+
+      # Llavero temporal con el certificado; sólo si están los secrets (no en forks ni PRs de fuera).
+      - name: Certificado Developer ID
+        if: env.MACOS_CERT_P12 != ''
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          pw="$(openssl rand -hex 16)"
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          id="$(security find-identity -v -p codesigning "$kc" | sed -nE 's/.*"(Developer ID Application: [^"]+)".*/\1/p' | head -1)"
+          [ -n "$id" ] || { echo "el .p12 no contiene un certificado Developer ID Application"; exit 1; }
+          echo "MACOS_SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_API_KEY" ]; then
+            echo "$NOTARY_API_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+            echo "NOTARY_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build y .dmg
+        run: scripts/build-macos.sh "$PWD/dist"
+
+      - name: Prueba de arranque
+        run: |
+          app="$PWD/app/build/macos/Build/Products/Release/LibreVoice.app/Contents/MacOS/LibreVoice"
+          set +e
+          perl -e 'alarm 20; exec @ARGV' "$app"
+          status=$?
+          set -e
+          # 142 = SIGALRM: seguía abierta al cumplirse el tiempo, arrancó sin fallar.
+          [ "$status" -eq 142 ] || { echo "LibreVoice terminó con $status"; exit 1; }
+
+      - name: Limpieza del llavero
+        if: always() && env.MACOS_CERT_P12 != ''
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      # Firmado: "librevoice-macos" (lo recoge release.yml). Sin firmar: otro nombre, nunca va a la release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.MACOS_SIGN_IDENTITY != '' && 'librevoice-macos' || 'librevoice-macos-unsigned' }}
+          path: dist/*.dmg
+          if-no-files-found: error

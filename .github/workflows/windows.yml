@@ -1,0 +1,88 @@
+# App de Windows (x64) en un .zip portable. Ver docs/adr/0002-desktop-distribution.md.
+# Sin firmar por ahora: SmartScreen avisa al abrirla. La firma de código (p. ej. Azure Trusted Signing) y el
+# MSIX para Microsoft Store van después. Sólo genera artefactos: la release la crea release.yml.
+name: windows
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: ["**"]
+    paths:
+      - .github/workflows/windows.yml
+      - scripts/build-deps-windows.sh
+      - scripts/build-windows.sh
+      - scripts/lib-deps.sh
+      - scripts/fetch-sources.sh
+      - scripts/versions.env
+      - core/**
+      - app/**
+      - "!app/android/**"
+      - "!app/ios/**"
+      - "!app/linux/**"
+      - "!app/macos/**"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # cl.exe, link.exe, CMake y Ninja de Visual Studio en el PATH.
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Flutter
+        run: |
+          source scripts/versions.env
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --windows
+
+      # Restaurar y guardar por separado: la caché se guarda en cuanto las dependencias compilan, aunque luego
+      # falle otro paso (compilarlas cuesta ~10 minutos).
+      - name: Caché de dependencias nativas
+        id: deps-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: third_party/build/windows-x86_64
+          key: windows-deps-x86_64-${{ hashFiles('scripts/versions.env', 'scripts/lib-deps.sh', 'scripts/build-deps-windows.sh', 'scripts/fetch-sources.sh') }}
+
+      - name: Dependencias nativas
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: scripts/build-deps-windows.sh
+
+      - name: Guardar dependencias
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: third_party/build/windows-x86_64
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+
+      - name: Build y .zip
+        run: scripts/build-windows.sh "$PWD/dist"
+
+      - name: Prueba de arranque
+        run: |
+          exe="app/build/windows/x64/runner/Release/librevoice.exe"
+          set +e
+          timeout 20 "$exe"
+          status=$?
+          set -e
+          # 124 = seguía abierta al cumplirse el tiempo: arrancó sin fallar.
+          [ "$status" -eq 124 ] || { echo "librevoice.exe terminó con $status"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: librevoice-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error

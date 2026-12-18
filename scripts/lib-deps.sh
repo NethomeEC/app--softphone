@@ -6,12 +6,17 @@
 #   CMAKE_ARGS   array con los argumentos de toolchain de CMake (sistema, arquitectura, mínimo)
 #   EXTRA_PKG_CONFIG_LIBDIR  (opcional) rutas de pkg-config del sistema que también deben verse
 #
+# Opcionales (Windows, ver build-deps-windows.sh): CMAKE_GENERATOR_NAME (por defecto "Unix Makefiles"),
+#   OSSL_WINDOWS=1 (OpenSSL con perl nativo + nmake), OSSL_PERL, PYTHON.
+#
 # Las librerías se compilan estáticas y sin programas ni tests.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Git Bash en Windows: rutas C:/… que entienden tanto bash como cmake, perl y cl.
+if command -v cygpath >/dev/null 2>&1; then ROOT="$(cygpath -m "$ROOT")"; fi
 source "$ROOT/scripts/versions.env"
 SRC="$ROOT/third_party/src"
-JOBS="$(getconf _NPROCESSORS_ONLN)"
+JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-4}")"
 
 # Módulos de baresip enlazados en todas las plataformas (además del de audio de cada una).
 #   g711, opus  codecs            srtp           SRTP con SDES
@@ -23,6 +28,22 @@ COMMON_MODULES="g711;opus;srtp;stun;turn;ice;auconv;auresamp"
 build_openssl() {
   local target="$1"; shift
   mkdir -p "$WORK/openssl"
+  if [[ -n "${OSSL_WINDOWS:-}" ]]; then
+    # MSVC: Configure con perl nativo (Strawberry, no el de MSYS) y nmake. Opciones de nmake con "-": Git Bash
+    # convierte "/nologo" en una ruta. Deja libssl.lib y libcrypto.lib;
+    # se copian como ssl.lib y crypto.lib, los nombres que enlaza baresip-sys.
+    (
+      cd "$WORK/openssl"
+      "${OSSL_PERL:-perl}" "$SRC/openssl/Configure" "$target" "$@" \
+        no-shared no-tests no-apps no-docs no-ui-console no-engine \
+        --prefix="$PREFIX" --openssldir="$PREFIX/ssl" --libdir=lib >/dev/null
+      nmake -nologo build_libs >"$WORK/openssl-build.log" 2>&1 || { tail -30 "$WORK/openssl-build.log"; exit 1; }
+      nmake -nologo install_dev >/dev/null
+    )
+    cp "$PREFIX/lib/libssl.lib" "$PREFIX/lib/ssl.lib"
+    cp "$PREFIX/lib/libcrypto.lib" "$PREFIX/lib/crypto.lib"
+    return
+  fi
   (
     cd "$WORK/openssl"
     CFLAGS="${OSSL_CFLAGS:-}" "$SRC/openssl/Configure" "$target" "$@" \
@@ -40,7 +61,7 @@ cmake_build() {
   # pkg-config sólo debe ver lo compilado para este destino, no lo del host (Homebrew). En Linux se añade
   # EXTRA_PKG_CONFIG_LIBDIR (las rutas del sistema) para encontrar libpulse.
   PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig${EXTRA_PKG_CONFIG_LIBDIR:+:$EXTRA_PKG_CONFIG_LIBDIR}" PKG_CONFIG_PATH="" \
-  cmake -S "$src" -B "$WORK/$name" -G "Unix Makefiles" "${CMAKE_ARGS[@]}" \
+  cmake -S "$src" -B "$WORK/$name" -G "${CMAKE_GENERATOR_NAME:-Unix Makefiles}" "${CMAKE_ARGS[@]}" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_FIND_ROOT_PATH="$PREFIX" \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF "$@" \
@@ -87,20 +108,36 @@ build_baresip() {
     [[ ";${detected#MODULES_DETECTED=};" == *";$m;"* ]] \
       || { echo "baresip sin el módulo $m para $(basename "$PREFIX") ($detected)" >&2; return 1; }
   done
-  cp "$WORK/baresip/libbaresip.a" "$PREFIX/lib/"
+  if [[ -f "$WORK/baresip/libbaresip.a" ]]; then
+    cp "$WORK/baresip/libbaresip.a" "$PREFIX/lib/"
+  else
+    # MSVC: el nombre y la carpeta varían según el generador; se instala como baresip.lib (lo que enlaza
+    # baresip-sys). Igual con libre (re.lib).
+    local lib
+    lib="$(find "$WORK/baresip" -maxdepth 3 -iname '*baresip*.lib' | head -1)"
+    [[ -n "$lib" ]] || { echo "no se encontró la librería de baresip:" >&2; find "$WORK/baresip" -maxdepth 2 -name '*.lib' >&2; return 1; }
+    cp "$lib" "$PREFIX/lib/baresip.lib"
+    if [[ ! -f "$PREFIX/lib/re.lib" ]]; then
+      lib="$(find "$PREFIX/lib" -maxdepth 1 -iname '*re*.lib' ! -iname '*baresip*' | head -1)"
+      [[ -n "$lib" ]] && cp "$lib" "$PREFIX/lib/re.lib"
+    fi
+    ls "$PREFIX/lib"
+  fi
   cp "$SRC/baresip/include/baresip.h" "$PREFIX/include/"
   # Guardamos las -D con las
   # que se compiló baresip: el shim debe usar las mismas (afectan al layout de structs).
   # Además comprueba que libre y baresip usan las mismas -D de libre (HAVE_*, USE_*).
-  python3 - "$WORK/baresip/compile_commands.json" "$WORK/re/compile_commands.json" \
+  "${PYTHON:-python3}" - "$WORK/baresip/compile_commands.json" "$WORK/re/compile_commands.json" \
     "$PREFIX/lib/baresip-defines.txt" <<'PY'
-import json, shlex, sys
+import json, os, shlex, sys
 
 def defines(path, suffix):
     cmds = json.load(open(path))
-    cmd = next(c for c in cmds if c["file"].endswith(suffix))
-    args = cmd.get("arguments") or shlex.split(cmd["command"])
-    return [a[2:] for a in args if a.startswith("-D")]
+    cmd = next(c for c in cmds if c["file"].replace("\\", "/").endswith(suffix))
+    # En Windows las rutas llevan "\\": shlex en modo no-POSIX para no comérselas.
+    args = cmd.get("arguments") or shlex.split(cmd["command"], posix=os.name != "nt")
+    # -DFOO (clang/gcc) o /DFOO (MSVC).
+    return [a[2:] for a in args if a.startswith(("-D", "/D"))]
 
 skip = ("VERSION=", "VER_MAJOR=", "VER_MINOR=", "VER_PATCH=", "MOD_PATH=", "SHARE_PATH=")
 bs = [d for d in defines(sys.argv[1], "src/ua.c") if not d.startswith(skip)]
