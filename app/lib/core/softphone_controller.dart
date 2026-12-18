@@ -17,9 +17,18 @@ import 'platform_support.dart';
 
 /// Estado de una llamada (una sola a la vez por ahora).
 class CallInfo {
-  CallInfo({required this.id, required this.number, this.name, required this.incoming});
+  CallInfo({
+    required this.id,
+    required this.number,
+    this.name,
+    required this.incoming,
+    this.accountId,
+  });
 
   final int id;
+
+  /// Cuenta (id local) por la que entró o salió.
+  final String? accountId;
 
   /// Número / usuario remoto (se puede volver a marcar).
   final String number;
@@ -57,6 +66,20 @@ class CallInfo {
 
 enum RegistrationView { none, registering, registered, failed }
 
+/// Estado de una cuenta en el motor SIP.
+class AccountStatus {
+  /// Id en el motor mientras está añadida (cambia cada vez que se vuelve a añadir).
+  int? engineId;
+  RegistrationView registration = RegistrationView.none;
+
+  /// Último fallo de registro: código SIP (0 = error de red/transporte) y razón.
+  int code = 0;
+  String reason = '';
+
+  /// Error de verificación TLS del certificado del servidor, si lo hubo.
+  String? tlsError;
+}
+
 /// Por qué no se pudo iniciar una llamada (la UI lo traduce).
 sealed class DialError {
   const DialError();
@@ -68,6 +91,12 @@ class DialBusy extends DialError {
 
 class DialNoMicrophone extends DialError {
   const DialNoMicrophone();
+}
+
+/// La cuenta por la que se quiere llamar está ausente, desconectada o sin registrar.
+class DialAccountOffline extends DialError {
+  const DialAccountOffline(this.account);
+  final String account;
 }
 
 class DialFailed extends DialError {
@@ -114,15 +143,32 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
   StreamSubscription<sip.SipEvent>? _events;
   bool _engineRunning = false;
 
-  AccountSettings? account;
-  RegistrationView registration = RegistrationView.none;
+  /// Cuentas configuradas. Entran llamadas por todas las conectadas; las salientes van por la
+  /// seleccionada (la del título).
+  List<AccountSettings> accounts = [];
+  final Map<String, AccountStatus> _status = {};
+  String? selectedId;
 
-  /// Último fallo de registro: código SIP (0 = error de red/transporte) y razón.
-  int registrationCode = 0;
-  String registrationReason = '';
+  /// Error TLS recibido antes del fallo de registro que lo causa (llega justo antes).
+  String? _pendingTlsError;
 
-  /// Error de verificación TLS del certificado del servidor, si lo hubo.
-  String? tlsError;
+  AccountSettings? accountById(String? id) {
+    for (final a in accounts) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  AccountStatus statusOf(String id) => _status.putIfAbsent(id, AccountStatus.new);
+
+  /// La cuenta seleccionada (salientes, título).
+  AccountSettings? get account => accountById(selectedId);
+  AccountStatus get _selectedStatus => account == null ? AccountStatus() : statusOf(account!.id);
+  RegistrationView get registration => _selectedStatus.registration;
+  int get registrationCode => _selectedStatus.code;
+  String get registrationReason => _selectedStatus.reason;
+  String? get tlsError => _selectedStatus.tlsError;
+
   String? engineError;
   CallInfo? call;
 
@@ -150,8 +196,14 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     if (settings.inputDevice != null || settings.outputDevice != null) {
       await _applyAudioDevices();
     }
-    final saved = await store.load();
-    if (saved != null) await connect(saved, persist: false);
+    accounts = await store.loadAll();
+    selectedId = await store.loadSelected();
+    if (account == null) selectedId = accounts.isEmpty ? null : accounts.first.id;
+    for (final a in accounts) {
+      if (a.presence == AccountPresence.online && a.secret.isNotEmpty) await _register(a);
+    }
+    await _updateBackground();
+    notifyListeners();
     // Android: la app se abrió pulsando "Contestar" en la notificación.
     final pending = await integration.takePendingAnswer();
     if (pending != null) onSystemAnswer(pending);
@@ -191,56 +243,132 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     await _events?.cancel();
     sip.stopEngine();
     _engineRunning = false;
+    for (final st in _status.values) {
+      st.engineId = null;
+    }
     if (!await _startEngine()) return;
-    final a = account;
-    if (a != null) await connect(a, persist: false);
-  }
-
-  Future<void> connect(AccountSettings settings, {bool persist = true}) async {
-    if (persist) await store.save(settings);
-    account = settings;
-    registration = RegistrationView.registering;
-    registrationCode = 0;
-    registrationReason = '';
-    tlsError = null;
-    notifyListeners();
-    try {
-      await sip.registerAccount(
-        account: sip.SipAccount(
-          host: settings.host,
-          port: settings.port,
-          transport: settings.transport,
-          extension_: settings.extension,
-          authUser: settings.authUser,
-          password: settings.secret,
-          displayName: settings.displayName,
-          outboundProxy: settings.outboundProxy,
-          srtp: settings.srtp,
-          stunServer: settings.stunServer,
-        ),
-      );
-      await _updateBackground();
-    } catch (e) {
-      registration = RegistrationView.failed;
-      registrationCode = 0;
-      registrationReason = _errorText(e);
-      notifyListeners();
+    for (final a in accounts) {
+      if (a.presence == AccountPresence.online) await _register(a);
     }
   }
 
-  /// Des-registra y olvida la contraseña guardada.
-  Future<void> logout() async {
-    await _guard(() => sip.removeAccount());
-    await store.clearSecret();
-    account = null;
-    registration = RegistrationView.none;
-    registrationCode = 0;
-    registrationReason = '';
+  /// Guarda (o crea) la cuenta y la conecta. Una cuenta nueva pasa a ser la seleccionada.
+  Future<void> connect(AccountSettings settings, {bool persist = true}) async {
+    var a = settings.id.isEmpty ? settings.copyWith(id: AccountSettings.newId()) : settings;
+    final old = accountById(a.id);
+    if (a.secret.isEmpty && old != null) a = a.copyWith(secret: old.secret);
+    a = a.copyWith(presence: AccountPresence.online);
+    accounts = old == null ? [...accounts, a] : [for (final x in accounts) x.id == a.id ? a : x];
+    if (old == null || account == null) selectedId = a.id;
+    if (persist) {
+      await store.saveAll(accounts, changed: a);
+      await store.saveSelected(selectedId);
+    }
+    await _register(a);
+    await _updateBackground();
+  }
+
+  /// Añade la cuenta al motor (o la vuelve a añadir) y empieza a registrarla.
+  Future<void> _register(AccountSettings a) async {
+    final st = statusOf(a.id);
+    if (st.engineId != null) await _unregister(a, notify: false);
+    st
+      ..registration = RegistrationView.registering
+      ..code = 0
+      ..reason = ''
+      ..tlsError = null;
+    notifyListeners();
+    try {
+      st.engineId = await sip.registerAccount(
+        account: sip.SipAccount(
+          host: a.host,
+          port: a.port,
+          transport: a.transport,
+          extension_: a.extension,
+          authUser: a.authUser,
+          password: a.secret,
+          displayName: a.displayName,
+          outboundProxy: a.outboundProxy,
+          srtp: a.srtp,
+          stunServer: a.stunServer,
+        ),
+      );
+    } catch (e) {
+      st
+        ..registration = RegistrationView.failed
+        ..code = 0
+        ..reason = _errorText(e);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _unregister(AccountSettings a, {bool notify = true}) async {
+    final st = statusOf(a.id);
+    final id = st.engineId;
+    st
+      ..engineId = null
+      ..registration = RegistrationView.none
+      ..code = 0
+      ..reason = ''
+      ..tlsError = null;
+    if (id != null) await _guard(() => sip.removeAccount(accountId: id));
+    if (notify) notifyListeners();
+  }
+
+  /// Conectada, ausente o desconectada. Ausente y desconectada desregistran la cuenta.
+  Future<void> setPresence(String id, AccountPresence presence) async {
+    final a = accountById(id);
+    if (a == null || a.presence == presence && statusOf(id).engineId != null) return;
+    final updated = a.copyWith(presence: presence);
+    accounts = [for (final x in accounts) x.id == id ? updated : x];
+    await store.saveAll(accounts);
+    if (presence == AccountPresence.online) {
+      await _register(updated);
+    } else {
+      await _unregister(updated);
+    }
+    await _updateBackground();
+  }
+
+  Future<void> selectAccount(String id) async {
+    if (accountById(id) == null) return;
+    selectedId = id;
+    notifyListeners();
+    await store.saveSelected(id);
+  }
+
+  /// Desregistra la cuenta y la borra de este dispositivo (con su contraseña).
+  Future<void> deleteAccount(String id) async {
+    final a = accountById(id);
+    if (a == null) return;
+    await _unregister(a, notify: false);
+    _status.remove(id);
+    accounts = [...accounts]..removeWhere((x) => x.id == id);
+    if (selectedId == id) selectedId = accounts.isEmpty ? null : accounts.first.id;
+    await store.saveAll(accounts);
+    await store.deleteSecret(id);
+    await store.saveSelected(selectedId);
     await _updateBackground();
     notifyListeners();
   }
 
-  Future<void> refreshRegistration() => _guard(() => sip.refreshRegistration());
+  /// Borra la cuenta seleccionada.
+  Future<void> logout() async {
+    final id = selectedId;
+    if (id != null) await deleteAccount(id);
+  }
+
+  /// Reintenta el registro de la cuenta [id] (por defecto, la seleccionada).
+  Future<void> refreshRegistration([String? id]) async {
+    final a = accountById(id ?? selectedId);
+    if (a == null) return;
+    final engineId = statusOf(a.id).engineId;
+    if (engineId == null) {
+      if (a.presence == AccountPresence.online) await _register(a);
+      return;
+    }
+    await _guard(() => sip.refreshRegistration(accountId: engineId));
+  }
 
   Future<void> setBackground(bool enabled) async {
     await settings.setBackground(enabled);
@@ -249,8 +377,9 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     notifyListeners();
   }
 
-  Future<void> _updateBackground() =>
-      integration.setBackgroundMode(settings.background && account != null);
+  Future<void> _updateBackground() => integration.setBackgroundMode(
+    settings.background && accounts.any((a) => a.presence == AccountPresence.online),
+  );
 
   // ---------- certificados ----------
 
@@ -271,9 +400,10 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
         await _guard(() => sip.addTrustedCa(pem: c.pem));
       }
       await certificateStore.writeBundle(trustedCertificates);
-      if (account != null) {
-        tlsError = null;
-        await refreshRegistration();
+      for (final a in accounts) {
+        if (a.presence != AccountPresence.online) continue;
+        statusOf(a.id).tlsError = null;
+        await refreshRegistration(a.id);
       }
     }
     notifyListeners();
@@ -289,13 +419,27 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
 
   // ---------- llamadas ----------
 
-  Future<DialError?> dial(String destination) async {
+  /// Llama por la cuenta [accountId] (por defecto, la seleccionada). Devolver una llamada desde
+  /// Recientes pasa la cuenta por la que entró; si no está conectada no se usa otra.
+  Future<DialError?> dial(String destination, {String? accountId}) async {
     if (call != null && !call!.ended) return const DialBusy();
+    final a = accountById(accountId ?? selectedId);
+    if (a == null) return const DialFailed('');
+    final engineId = statusOf(a.id).engineId;
+    if (a.presence != AccountPresence.online || engineId == null) {
+      return DialAccountOffline(a.label);
+    }
     if (!await ensureMicrophonePermission()) return const DialNoMicrophone();
     try {
       final number = destination.trim();
-      final id = await sip.makeCall(destination: number);
-      call = CallInfo(id: id, number: number, name: contacts.lookup(number)?.name, incoming: false);
+      final id = await sip.makeCall(accountId: engineId, destination: number);
+      call = CallInfo(
+        id: id,
+        number: number,
+        name: contacts.lookup(number)?.name,
+        incoming: false,
+        accountId: a.id,
+      );
       audioRoutes = const AudioRouteState();
       notifyListeners();
       unawaited(integration.reportOutgoing(id, number));
@@ -355,7 +499,9 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
       c.transferError = null;
       c.transferringTo = number;
       notifyListeners();
-      await sip.transferCall(callId: c.id, destination: number);
+      final engineId = statusOf(c.accountId ?? '').engineId;
+      if (engineId == null) throw StateError(c.accountId ?? '');
+      await sip.transferCall(accountId: engineId, callId: c.id, destination: number);
       return null;
     } catch (e) {
       c.transferringTo = null;
@@ -453,6 +599,7 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
       duration: c.connectedAt == null ? Duration.zero : DateTime.now().difference(c.connectedAt!),
       secure: c.secure,
       reason: normal ? null : '$code $reason'.trim(),
+      accountId: c.accountId,
     );
     history = [entry, ...history].take(CallHistoryStore.maxEntries).toList();
     if (result == CallResult.missed) unseenMissed++;
@@ -469,26 +616,37 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
       case sip.SipEvent_Log(:final level, :final message):
         _log('[$level] $message');
         return; // sin notifyListeners: la pantalla de logs refresca por su cuenta
-      case sip.SipEvent_Registration(:final state, :final code, :final reason):
+      case sip.SipEvent_Registration(:final accountId, :final state, :final code, :final reason):
+        final st = _statusByEngineId(accountId);
+        if (st == null) return; // cuenta ya quitada
         switch (state) {
           case sip.RegState.registered:
-            registration = RegistrationView.registered;
-            registrationCode = 0;
-            registrationReason = '';
-            tlsError = null;
+            st
+              ..registration = RegistrationView.registered
+              ..code = 0
+              ..reason = ''
+              ..tlsError = null;
           case sip.RegState.unregistered:
-            registration = RegistrationView.none;
+            st.registration = RegistrationView.none;
           case sip.RegState.failed:
-            registration = RegistrationView.failed;
-            registrationCode = code;
-            registrationReason = reason;
+            st
+              ..registration = RegistrationView.failed
+              ..code = code
+              ..reason = reason
+              ..tlsError = _pendingTlsError;
         }
+        _pendingTlsError = null;
       case sip.SipEvent_Transport(:final tlsError):
         if (tlsError != null) {
           _log('TLS: $tlsError');
-          this.tlsError = tlsError;
+          _pendingTlsError = tlsError;
         }
-      case sip.SipEvent_IncomingCall(:final callId, :final remote, :final remoteName):
+      case sip.SipEvent_IncomingCall(
+        :final accountId,
+        :final callId,
+        :final remote,
+        :final remoteName,
+      ):
         if (call != null && !call!.ended) {
           sip.rejectCall(callId: callId); // una llamada a la vez
           return;
@@ -497,8 +655,13 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
         final name =
             contacts.lookup(number)?.name ??
             (remoteName.trim().isNotEmpty ? remoteName.trim() : uriName);
-        call = CallInfo(id: callId, number: number, name: name, incoming: true)
-          ..status = sip.CallStatus.incoming;
+        call = CallInfo(
+          id: callId,
+          number: number,
+          name: name,
+          incoming: true,
+          accountId: _accountIdByEngineId(accountId),
+        )..status = sip.CallStatus.incoming;
         audioRoutes = const AudioRouteState();
         _startRinging();
         final l = _strings;
@@ -627,11 +790,25 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
     if (!_engineRunning) return;
     _guard(() async {
       if (dnsServers.isNotEmpty) await sip.setDnsServers(servers: dnsServers);
-      if (account != null) await sip.networkChanged();
+      if (_status.values.any((st) => st.engineId != null)) await sip.networkChanged();
     });
   }
 
   // ---------- utilidades ----------
+
+  AccountStatus? _statusByEngineId(int engineId) {
+    for (final st in _status.values) {
+      if (st.engineId == engineId) return st;
+    }
+    return null;
+  }
+
+  String? _accountIdByEngineId(int engineId) {
+    for (final e in _status.entries) {
+      if (e.value.engineId == engineId) return e.key;
+    }
+    return null;
+  }
 
   void _log(String line) {
     if (kDebugMode) debugPrint('[sip] $line'); // ya redactado en Rust

@@ -8,8 +8,8 @@ class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
-    // Ancho suficiente para los dos paneles (lista + marcador) y alto para el teclado completo.
-    self.setContentSize(NSSize(width: 960, height: 680))
+    // Ventana estrecha: se suele dejar abierta junto al navegador mientras se trabaja.
+    self.setContentSize(NSSize(width: 420, height: 680))
     self.contentMinSize = NSSize(width: 360, height: 520)
     self.center()
 

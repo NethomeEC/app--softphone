@@ -7,7 +7,8 @@ cifrar) e imprime "INVITE-REPLY <código>" por cada respuesta; si se contesta, c
 a los --bye-after segundos (5 por defecto).
 REFER (transferencia ciega): responde 202 y notifica el resultado como Asterisk: 404 si el
 destino es "404", 200 en otro caso. Imprime "REFER-TO <uri>" y "NOTIFY-REPLY <código>".
---invite-after N: segundos entre el registro y la llamada (3 por defecto).
+--invite-after N: segundos entre el registro y la llamada (3 por defecto); --invite-user N: llama
+a esa extensión (si hay varias cuentas registradas).
 Uso: python3 fake_registrar.py <cert.pem> <key.pem> <puerto> [--invite] [--invite-after N] [--bye-after N]
 """
 import re
@@ -102,7 +103,9 @@ def handle(conn, port):
                 ).encode()
                 # 200 OK y OPTIONS en el mismo envío, como hace Asterisk al cualificar.
                 conn.send(reply(h, 200, "OK", f"Contact: {contact};expires=299\r\n") + options)
-                if "--invite" in sys.argv and not invited:
+                # --invite-user N: llamar sólo a esa extensión (con varias cuentas registradas).
+                want = sys.argv[sys.argv.index("--invite-user") + 1] if "--invite-user" in sys.argv else None
+                if "--invite" in sys.argv and not invited and (want is None or uri.startswith(f"sip:{want}@")):
                     invited = True
                     threading.Thread(target=invite, args=(conn, uri, port), daemon=True).start()
             elif start.startswith("SIP/2.0") and "OPTIONS" in h.get("cseq", [""])[0]:

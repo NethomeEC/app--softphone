@@ -13,7 +13,9 @@ class Recents extends StatelessWidget {
   const Recents({super.key, required this.controller, required this.onCall});
 
   final SoftphoneController controller;
-  final Future<void> Function(String number) onCall;
+
+  /// Devuelve la llamada por la cuenta por la que fue (null si no se sabe).
+  final Future<void> Function(String number, String? accountId) onCall;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +61,7 @@ class Recents extends StatelessWidget {
             onAddContact: () => editContact(context, book, number: r.number),
             onDelete: () => controller.deleteHistoryEntry(r),
             when: formatWhen(r.startedAt, now, locale, l.yesterday),
-            onCall: () => onCall(r.number),
+            onCall: () => onCall(r.number, r.accountId),
           ),
         );
       },

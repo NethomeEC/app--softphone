@@ -9,19 +9,24 @@ import 'package:librevoice/core/contacts.dart';
 import 'package:librevoice/core/softphone_controller.dart';
 
 class MemoryAccountStore extends AccountStore {
-  AccountSettings? saved;
+  List<AccountSettings> saved = [];
+  String? selected;
 
   @override
-  Future<AccountSettings?> load() async => saved;
+  Future<List<AccountSettings>> loadAll() async => saved;
 
   @override
-  Future<AccountSettings?> loadDraft() async => saved;
+  Future<String?> loadSelected() async => selected;
 
   @override
-  Future<void> save(AccountSettings s) async => saved = s;
+  Future<void> saveSelected(String? id) async => selected = id;
 
   @override
-  Future<void> clearSecret() async => saved = saved?.copyWith(secret: '');
+  Future<void> saveAll(List<AccountSettings> accounts, {AccountSettings? changed}) async =>
+      saved = [...accounts];
+
+  @override
+  Future<void> deleteSecret(String id) async {}
 }
 
 /// Controlador con almacenes temporales.

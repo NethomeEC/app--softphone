@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'softphone.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `account`, `convert`, `with_state`
+// These functions are ignored because they are not marked as `pub`: `convert`, `with_state`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -20,8 +20,8 @@ Stream<SipEvent> startEngine({required int logLevel, String? caFile}) =>
 /// Cuelga todo y destruye el motor.
 Future<void> stopEngine() => RustLib.instance.api.crateApiSoftphoneStopEngine();
 
-/// Configura (o reemplaza) la cuenta y empieza a registrarla.
-Future<void> registerAccount({required SipAccount account}) =>
+/// Añade una cuenta y empieza a registrarla. Devuelve su id (cambia cada vez que se añade).
+Future<int> registerAccount({required SipAccount account}) =>
     RustLib.instance.api.crateApiSoftphoneRegisterAccount(account: account);
 
 /// Añade certificados de CA (PEM) de confianza para TLS sin reiniciar el motor.
@@ -40,17 +40,27 @@ Future<void> ringStart() => RustLib.instance.api.crateApiSoftphoneRingStart();
 
 Future<void> ringStop() => RustLib.instance.api.crateApiSoftphoneRingStop();
 
-/// Elimina la cuenta (des-registra).
-Future<void> removeAccount() => RustLib.instance.api.crateApiSoftphoneRemoveAccount();
+/// Quita la cuenta del motor (des-registra).
+Future<void> removeAccount({required int accountId}) =>
+    RustLib.instance.api.crateApiSoftphoneRemoveAccount(accountId: accountId);
 
-Future<void> refreshRegistration() => RustLib.instance.api.crateApiSoftphoneRefreshRegistration();
+Future<void> refreshRegistration({required int accountId}) =>
+    RustLib.instance.api.crateApiSoftphoneRefreshRegistration(accountId: accountId);
 
-Future<int> makeCall({required String destination}) =>
-    RustLib.instance.api.crateApiSoftphoneMakeCall(destination: destination);
+/// Llamada saliente por la cuenta `account_id`.
+Future<int> makeCall({required int accountId, required String destination}) =>
+    RustLib.instance.api.crateApiSoftphoneMakeCall(accountId: accountId, destination: destination);
 
 /// Transferencia ciega de la llamada a `destination` (extensión, número o URI SIP).
-Future<void> transferCall({required int callId, required String destination}) =>
-    RustLib.instance.api.crateApiSoftphoneTransferCall(callId: callId, destination: destination);
+Future<void> transferCall({
+  required int accountId,
+  required int callId,
+  required String destination,
+}) => RustLib.instance.api.crateApiSoftphoneTransferCall(
+  accountId: accountId,
+  callId: callId,
+  destination: destination,
+);
 
 Future<void> answerCall({required int callId}) =>
     RustLib.instance.api.crateApiSoftphoneAnswerCall(callId: callId);
@@ -178,11 +188,13 @@ sealed class SipEvent with _$SipEvent {
   const SipEvent._();
 
   const factory SipEvent.registration({
+    required int accountId,
     required RegState state,
     required int code,
     required String reason,
   }) = SipEvent_Registration;
   const factory SipEvent.incomingCall({
+    required int accountId,
     required int callId,
     required String remote,
     required String remoteName,

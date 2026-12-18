@@ -33,6 +33,7 @@ class CallRecord {
     this.duration = Duration.zero,
     this.secure = false,
     this.reason,
+    this.accountId,
   });
 
   /// Lo que se puede volver a marcar (usuario del URI o número).
@@ -51,6 +52,9 @@ class CallRecord {
   /// Código y razón SIP del final, si no fue una llamada normal.
   final String? reason;
 
+  /// Cuenta (id local) por la que entró o salió: devolver la llamada usa la misma.
+  final String? accountId;
+
   String get displayName => (name?.isNotEmpty ?? false) ? name! : number;
 
   Map<String, Object?> toJson() => {
@@ -62,6 +66,7 @@ class CallRecord {
     'durationMs': duration.inMilliseconds,
     'secure': secure,
     if (reason != null) 'reason': reason,
+    if (accountId != null) 'account': accountId,
   };
 
   static CallRecord? fromJson(Object? json) {
@@ -82,6 +87,7 @@ class CallRecord {
       duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
       secure: json['secure'] == true,
       reason: json['reason'] as String?,
+      accountId: json['account'] as String?,
     );
   }
 

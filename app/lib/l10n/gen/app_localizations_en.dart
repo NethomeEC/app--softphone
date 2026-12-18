@@ -13,7 +13,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'LibreVoice';
 
   @override
-  String get tabKeypad => 'Keypad';
+  String get tabKeypad => 'Phone';
 
   @override
   String get tabRecents => 'Recents';
@@ -560,4 +560,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSectionGeneral => 'General';
+
+  @override
+  String get accountName => 'Account name';
+
+  @override
+  String get accountNameHint => 'Office';
+
+  @override
+  String get accountsTitle => 'SIP accounts';
+
+  @override
+  String accountsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count accounts',
+      one: '1 account',
+      zero: 'None',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get accountAdd => 'Add account';
+
+  @override
+  String get accountEdit => 'Edit account';
+
+  @override
+  String get accountDelete => 'Delete account';
+
+  @override
+  String get accountDeleteBody =>
+      'Its settings and password will be removed from this device.';
+
+  @override
+  String get presenceOnline => 'Online';
+
+  @override
+  String get presenceAway => 'Away';
+
+  @override
+  String get presenceOffline => 'Offline';
+
+  @override
+  String callVia(String name) {
+    return 'Via $name';
+  }
+
+  @override
+  String errorAccountOffline(String name) {
+    return 'The account $name isn\'t connected.';
+  }
+
+  @override
+  String get accountsManage => 'Manage accounts';
 }

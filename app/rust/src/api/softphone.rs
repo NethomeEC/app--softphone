@@ -1,7 +1,8 @@
 //! API del softphone para Flutter. Capa fina sobre `softphone-core`: tipos planos que
 //! flutter_rust_bridge sabe generar y un único motor global.
 //!
-//! Por ahora una sola cuenta SIP a la vez.
+//! Varias cuentas SIP a la vez: cada una se identifica por el id que devuelve
+//! [`register_account`]; las llamadas salientes y la transferencia dicen por qué cuenta van.
 
 use std::sync::Mutex;
 use std::thread;
@@ -73,11 +74,13 @@ pub enum MediaStatus {
 #[derive(Debug, Clone)]
 pub enum SipEvent {
     Registration {
+        account_id: i32,
         state: RegState,
         code: u16,
         reason: String,
     },
     IncomingCall {
+        account_id: i32,
         call_id: i32,
         remote: String,
         remote_name: String,
@@ -119,7 +122,6 @@ pub struct AudioDeviceInfo {
 
 struct State {
     engine: core::Engine,
-    account: Option<core::AccountId>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -132,12 +134,6 @@ fn with_state<T>(f: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
         .as_mut()
         .ok_or_else(|| anyhow!("el motor SIP no está iniciado"))?;
     f(state)
-}
-
-fn account(state: &State) -> Result<core::AccountId> {
-    state
-        .account
-        .ok_or_else(|| anyhow!("no hay cuenta configurada"))
 }
 
 #[flutter_rust_bridge::frb(init)]
@@ -171,10 +167,7 @@ pub fn start_engine(
                 }
             }
         })?;
-    *guard = Some(State {
-        engine,
-        account: None,
-    });
+    *guard = Some(State { engine });
     Ok(())
 }
 
@@ -185,12 +178,9 @@ pub fn stop_engine() {
     }
 }
 
-/// Configura (o reemplaza) la cuenta y empieza a registrarla.
-pub fn register_account(account: SipAccount) -> Result<()> {
+/// Añade una cuenta y empieza a registrarla. Devuelve su id (cambia cada vez que se añade).
+pub fn register_account(account: SipAccount) -> Result<i32> {
     with_state(|s| {
-        if let Some(old) = s.account.take() {
-            let _ = s.engine.remove_account(old);
-        }
         let id = s.engine.add_account(&core::AccountConfig {
             host: account.host,
             port: account.port,
@@ -211,8 +201,7 @@ pub fn register_account(account: SipAccount) -> Result<()> {
             },
             stun_server: account.stun_server,
         })?;
-        s.account = Some(id);
-        Ok(())
+        Ok(id.0)
     })
 }
 
@@ -240,29 +229,35 @@ pub fn ring_stop() -> Result<()> {
     with_state(|s| Ok(s.engine.ring_stop()?))
 }
 
-/// Elimina la cuenta (des-registra).
-pub fn remove_account() -> Result<()> {
+/// Quita la cuenta del motor (des-registra).
+pub fn remove_account(account_id: i32) -> Result<()> {
+    with_state(|s| Ok(s.engine.remove_account(core::AccountId(account_id))?))
+}
+
+pub fn refresh_registration(account_id: i32) -> Result<()> {
     with_state(|s| {
-        if let Some(old) = s.account.take() {
-            s.engine.remove_account(old)?;
-        }
-        Ok(())
+        Ok(s.engine
+            .set_registration(core::AccountId(account_id), true)?)
     })
 }
 
-pub fn refresh_registration() -> Result<()> {
-    with_state(|s| Ok(s.engine.set_registration(account(s)?, true)?))
-}
-
-pub fn make_call(destination: String) -> Result<i32> {
-    with_state(|s| Ok(s.engine.make_call(account(s)?, &destination)?.0))
+/// Llamada saliente por la cuenta `account_id`.
+pub fn make_call(account_id: i32, destination: String) -> Result<i32> {
+    with_state(|s| {
+        Ok(s.engine
+            .make_call(core::AccountId(account_id), &destination)?
+            .0)
+    })
 }
 
 /// Transferencia ciega de la llamada a `destination` (extensión, número o URI SIP).
-pub fn transfer_call(call_id: i32, destination: String) -> Result<()> {
+pub fn transfer_call(account_id: i32, call_id: i32, destination: String) -> Result<()> {
     with_state(|s| {
-        Ok(s.engine
-            .transfer(account(s)?, core::CallId(call_id), &destination)?)
+        Ok(s.engine.transfer(
+            core::AccountId(account_id),
+            core::CallId(call_id),
+            &destination,
+        )?)
     })
 }
 
@@ -312,29 +307,33 @@ pub fn set_audio_devices(capture: i32, playback: i32) -> Result<()> {
 fn convert(ev: core::Event) -> SipEvent {
     use core::Event as E;
     match ev {
-        E::Registration { state, .. } => match state {
+        E::Registration { account, state } => match state {
             core::RegistrationState::Registered => SipEvent::Registration {
+                account_id: account.0,
                 state: RegState::Registered,
                 code: 200,
                 reason: String::new(),
             },
             core::RegistrationState::Unregistered => SipEvent::Registration {
+                account_id: account.0,
                 state: RegState::Unregistered,
                 code: 200,
                 reason: String::new(),
             },
             core::RegistrationState::Failed { code, reason } => SipEvent::Registration {
+                account_id: account.0,
                 state: RegState::Failed,
                 code,
                 reason,
             },
         },
         E::IncomingCall {
+            account,
             call,
             remote,
             remote_name,
-            ..
         } => SipEvent::IncomingCall {
+            account_id: account.0,
             call_id: call.0,
             remote,
             remote_name,

@@ -27,7 +27,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TMP/key.pem" -out "$TMP/cert
   -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" 2>/dev/null
 # La llamada entrante llega cuando ya se han capturado las demás pantallas.
 python3 -I "$ROOT/scripts/testing/fake_registrar.py" "$TMP/cert.pem" "$TMP/key.pem" "$PORT" \
-  --invite --invite-after 45 --bye-after 120 > "$TMP/srv.log" 2>&1 &
+  --invite --invite-after 45 --bye-after 120 --invite-user 207 > "$TMP/srv.log" 2>&1 &
 SRV=$!
 disown "$SRV"
 

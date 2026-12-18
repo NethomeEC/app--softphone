@@ -115,7 +115,7 @@ abstract class AppLocalizations {
   /// No description provided for @tabKeypad.
   ///
   /// In es, this message translates to:
-  /// **'Teclado'**
+  /// **'Teléfono'**
   String get tabKeypad;
 
   /// No description provided for @tabRecents.
@@ -1101,6 +1101,90 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'General'**
   String get settingsSectionGeneral;
+
+  /// No description provided for @accountName.
+  ///
+  /// In es, this message translates to:
+  /// **'Nombre de la cuenta'**
+  String get accountName;
+
+  /// No description provided for @accountNameHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Oficina'**
+  String get accountNameHint;
+
+  /// No description provided for @accountsTitle.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuentas SIP'**
+  String get accountsTitle;
+
+  /// No description provided for @accountsCount.
+  ///
+  /// In es, this message translates to:
+  /// **'{count, plural, =0{Ninguna} =1{1 cuenta} other{{count} cuentas}}'**
+  String accountsCount(int count);
+
+  /// No description provided for @accountAdd.
+  ///
+  /// In es, this message translates to:
+  /// **'Añadir cuenta'**
+  String get accountAdd;
+
+  /// No description provided for @accountEdit.
+  ///
+  /// In es, this message translates to:
+  /// **'Editar cuenta'**
+  String get accountEdit;
+
+  /// No description provided for @accountDelete.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminar cuenta'**
+  String get accountDelete;
+
+  /// No description provided for @accountDeleteBody.
+  ///
+  /// In es, this message translates to:
+  /// **'Se borrarán sus datos y su contraseña de este dispositivo.'**
+  String get accountDeleteBody;
+
+  /// No description provided for @presenceOnline.
+  ///
+  /// In es, this message translates to:
+  /// **'Conectada'**
+  String get presenceOnline;
+
+  /// No description provided for @presenceAway.
+  ///
+  /// In es, this message translates to:
+  /// **'Ausente'**
+  String get presenceAway;
+
+  /// No description provided for @presenceOffline.
+  ///
+  /// In es, this message translates to:
+  /// **'Desconectada'**
+  String get presenceOffline;
+
+  /// No description provided for @callVia.
+  ///
+  /// In es, this message translates to:
+  /// **'Por {name}'**
+  String callVia(String name);
+
+  /// No description provided for @errorAccountOffline.
+  ///
+  /// In es, this message translates to:
+  /// **'La cuenta {name} no está conectada.'**
+  String errorAccountOffline(String name);
+
+  /// No description provided for @accountsManage.
+  ///
+  /// In es, this message translates to:
+  /// **'Gestionar cuentas'**
+  String get accountsManage;
 }
 
 class _AppLocalizationsDelegate

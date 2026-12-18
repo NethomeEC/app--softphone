@@ -87,17 +87,17 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSoftphoneInitApp();
 
-  Future<int> crateApiSoftphoneMakeCall({required String destination});
+  Future<int> crateApiSoftphoneMakeCall({required int accountId, required String destination});
 
   Future<void> crateApiSoftphoneNetworkChanged();
 
-  Future<void> crateApiSoftphoneRefreshRegistration();
+  Future<void> crateApiSoftphoneRefreshRegistration({required int accountId});
 
-  Future<void> crateApiSoftphoneRegisterAccount({required SipAccount account});
+  Future<int> crateApiSoftphoneRegisterAccount({required SipAccount account});
 
   Future<void> crateApiSoftphoneRejectCall({required int callId});
 
-  Future<void> crateApiSoftphoneRemoveAccount();
+  Future<void> crateApiSoftphoneRemoveAccount({required int accountId});
 
   Future<void> crateApiSoftphoneRingStart();
 
@@ -117,7 +117,11 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiSoftphoneStopEngine();
 
-  Future<void> crateApiSoftphoneTransferCall({required int callId, required String destination});
+  Future<void> crateApiSoftphoneTransferCall({
+    required int accountId,
+    required int callId,
+    required String destination,
+  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -239,11 +243,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
-  Future<int> crateApiSoftphoneMakeCall({required String destination}) {
+  Future<int> crateApiSoftphoneMakeCall({required int accountId, required String destination}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(accountId, serializer);
           sse_encode_String(destination, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6, port: port_);
         },
@@ -252,14 +257,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSoftphoneMakeCallConstMeta,
-        argValues: [destination],
+        argValues: [accountId, destination],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiSoftphoneMakeCallConstMeta =>
-      const TaskConstMeta(debugName: "make_call", argNames: ["destination"]);
+      const TaskConstMeta(debugName: "make_call", argNames: ["accountId", "destination"]);
 
   @override
   Future<void> crateApiSoftphoneNetworkChanged() {
@@ -284,11 +289,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "network_changed", argNames: []);
 
   @override
-  Future<void> crateApiSoftphoneRefreshRegistration() {
+  Future<void> crateApiSoftphoneRefreshRegistration({required int accountId}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(accountId, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8, port: port_);
         },
         codec: SseCodec(
@@ -296,17 +302,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSoftphoneRefreshRegistrationConstMeta,
-        argValues: [],
+        argValues: [accountId],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiSoftphoneRefreshRegistrationConstMeta =>
-      const TaskConstMeta(debugName: "refresh_registration", argNames: []);
+      const TaskConstMeta(debugName: "refresh_registration", argNames: ["accountId"]);
 
   @override
-  Future<void> crateApiSoftphoneRegisterAccount({required SipAccount account}) {
+  Future<int> crateApiSoftphoneRegisterAccount({required SipAccount account}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -315,7 +321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9, port: port_);
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_i_32,
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSoftphoneRegisterAccountConstMeta,
@@ -352,11 +358,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "reject_call", argNames: ["callId"]);
 
   @override
-  Future<void> crateApiSoftphoneRemoveAccount() {
+  Future<void> crateApiSoftphoneRemoveAccount({required int accountId}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(accountId, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11, port: port_);
         },
         codec: SseCodec(
@@ -364,14 +371,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSoftphoneRemoveAccountConstMeta,
-        argValues: [],
+        argValues: [accountId],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiSoftphoneRemoveAccountConstMeta =>
-      const TaskConstMeta(debugName: "remove_account", argNames: []);
+      const TaskConstMeta(debugName: "remove_account", argNames: ["accountId"]);
 
   @override
   Future<void> crateApiSoftphoneRingStart() {
@@ -585,11 +592,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "stop_engine", argNames: []);
 
   @override
-  Future<void> crateApiSoftphoneTransferCall({required int callId, required String destination}) {
+  Future<void> crateApiSoftphoneTransferCall({
+    required int accountId,
+    required int callId,
+    required String destination,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_32(accountId, serializer);
           sse_encode_i_32(callId, serializer);
           sse_encode_String(destination, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21, port: port_);
@@ -599,14 +611,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiSoftphoneTransferCallConstMeta,
-        argValues: [callId, destination],
+        argValues: [accountId, callId, destination],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSoftphoneTransferCallConstMeta =>
-      const TaskConstMeta(debugName: "transfer_call", argNames: ["callId", "destination"]);
+  TaskConstMeta get kCrateApiSoftphoneTransferCallConstMeta => const TaskConstMeta(
+    debugName: "transfer_call",
+    argNames: ["accountId", "callId", "destination"],
+  );
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
@@ -724,15 +738,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     switch (raw[0]) {
       case 0:
         return SipEvent_Registration(
-          state: dco_decode_reg_state(raw[1]),
-          code: dco_decode_u_16(raw[2]),
-          reason: dco_decode_String(raw[3]),
+          accountId: dco_decode_i_32(raw[1]),
+          state: dco_decode_reg_state(raw[2]),
+          code: dco_decode_u_16(raw[3]),
+          reason: dco_decode_String(raw[4]),
         );
       case 1:
         return SipEvent_IncomingCall(
-          callId: dco_decode_i_32(raw[1]),
-          remote: dco_decode_String(raw[2]),
-          remoteName: dco_decode_String(raw[3]),
+          accountId: dco_decode_i_32(raw[1]),
+          callId: dco_decode_i_32(raw[2]),
+          remote: dco_decode_String(raw[3]),
+          remoteName: dco_decode_String(raw[4]),
         );
       case 2:
         return SipEvent_CallState(
@@ -952,15 +968,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var tag_ = sse_decode_i_32(deserializer);
     switch (tag_) {
       case 0:
+        var var_accountId = sse_decode_i_32(deserializer);
         var var_state = sse_decode_reg_state(deserializer);
         var var_code = sse_decode_u_16(deserializer);
         var var_reason = sse_decode_String(deserializer);
-        return SipEvent_Registration(state: var_state, code: var_code, reason: var_reason);
+        return SipEvent_Registration(
+          accountId: var_accountId,
+          state: var_state,
+          code: var_code,
+          reason: var_reason,
+        );
       case 1:
+        var var_accountId = sse_decode_i_32(deserializer);
         var var_callId = sse_decode_i_32(deserializer);
         var var_remote = sse_decode_String(deserializer);
         var var_remoteName = sse_decode_String(deserializer);
         return SipEvent_IncomingCall(
+          accountId: var_accountId,
           callId: var_callId,
           remote: var_remote,
           remoteName: var_remoteName,
@@ -1165,17 +1189,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_sip_event(SipEvent self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
-      case SipEvent_Registration(state: final state, code: final code, reason: final reason):
+      case SipEvent_Registration(
+        accountId: final accountId,
+        state: final state,
+        code: final code,
+        reason: final reason,
+      ):
         sse_encode_i_32(0, serializer);
+        sse_encode_i_32(accountId, serializer);
         sse_encode_reg_state(state, serializer);
         sse_encode_u_16(code, serializer);
         sse_encode_String(reason, serializer);
       case SipEvent_IncomingCall(
+        accountId: final accountId,
         callId: final callId,
         remote: final remote,
         remoteName: final remoteName,
       ):
         sse_encode_i_32(1, serializer);
+        sse_encode_i_32(accountId, serializer);
         sse_encode_i_32(callId, serializer);
         sse_encode_String(remote, serializer);
         sse_encode_String(remoteName, serializer);

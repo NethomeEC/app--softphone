@@ -79,7 +79,8 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 ## Funciones
 
 **Hecho**
-- Cuenta SIP manual: servidor, puerto (vacío = automático / DNS SRV), usuario, contraseña, nombre visible, usuario de autenticación, proxy de salida, STUN.
+- Cuenta SIP manual: nombre de la cuenta, servidor, puerto (vacío = automático / DNS SRV), usuario, contraseña, nombre visible, usuario de autenticación, proxy de salida, STUN.
+- **Varias cuentas** a la vez (`AccountStore`: lista JSON en preferencias `accounts.list`, contraseña por cuenta en `sip.secret.<id>`; migra la cuenta única de versiones anteriores). Entran llamadas por todas las conectadas; las salientes van por la seleccionada en el título (que muestra su nombre y abre un menú para cambiar de cuenta y ponerla conectada, ausente o desconectada). Ausente y desconectada desregistran la cuenta (se quita del motor; al volver se añade con otro id de motor). Cada llamada e historial guardan la cuenta: devolver una llamada sale por la misma y, si no está conectada, se avisa en vez de usar otra. API Rust: `register_account` devuelve el id del motor; `make_call`, `transfer_call`, `refresh_registration`, `remove_account` lo reciben; los eventos de registro y llamada entrante lo traen.
 - Transporte **UDP / TCP / TLS** por cuenta. Registro cada 90 s en UDP (mantener el NAT) y 300 s en TCP/TLS.
 - **SRTP** (SDES) por cuenta: obligatorio (`srtp-mand`, defecto con TLS), opcional (`srtp`, defecto con UDP/TCP) o desactivado. La UI avisa de que UDP/TCP no cifran la señalización y marca las llamadas sin cifrar.
 - Llamar / contestar / rechazar / colgar, mute, hold, DTMF (`dtmfmode=auto`: RFC 4733 o SIP INFO).
@@ -106,7 +107,7 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 
 **Después**
 - Push en iOS (pasarela RFC 8599 o servicio propio) para recibir con la app cerrada.
-- Varias cuentas; contactos en Windows/Linux (sólo agenda propia por ahora).
+- Contactos en Windows/Linux (sólo agenda propia por ahora).
 - Transferencia atendida (necesita dos llamadas a la vez), segunda llamada, conferencia a 3.
 - MWI (buzón de voz), G.722 (`libg722`), orden de codecs.
 - Aprovisionamiento por QR/URL; calidad de llamada (jitter/pérdida).
@@ -140,7 +141,7 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 
 - Rust: `cargo fmt`, `cargo clippy -- -D warnings`. `unsafe` sólo en `baresip-sys` y la capa mínima que lo envuelve, con comentario `// SAFETY:`.
 - Dart: `dart format --line-length 100`, `flutter analyze` sin warnings. Estado: `ChangeNotifier` + `ListenableBuilder` (sin paquetes de estado); toda llamada al motor pasa por `SoftphoneController`.
-- UI: colores y piezas comunes en `lib/ui/theme.dart` (tema desde el azul del icono con `DynamicSchemeVariant.fidelity`, `CallColors` para llamar/colgar con contraste ≥ 4:1, `CallActionButton` redondo, `InitialsAvatar`); filas de Recientes y Contactos con `PersonRow` (siempre con menú, columna derecha alineada). Nada de `Colors.green/red` sueltos. Desde 840 px de ancho: navegación lateral y marcador fijo a la derecha. La llamada va a pantalla completa (sin barra) y se cierra sola 2,5 s después de terminar. El estado del registro va en el título; el aviso grande sólo para errores.
+- UI: colores y piezas comunes en `lib/ui/theme.dart` (tema desde el azul del icono con `DynamicSchemeVariant.fidelity`, `CallColors` para llamar/colgar con contraste ≥ 4:1, `CallActionButton` redondo, `InitialsAvatar`); filas de Recientes y Contactos con `PersonRow` (siempre con menú, columna derecha alineada). Nada de `Colors.green/red` sueltos. Tres módulos (Teléfono, Recientes, Contactos): en escritorio siempre en barra lateral y ventana estrecha (420 px; se deja abierta junto al navegador), en tabletas desde 840 px y en móvil barra inferior; el contenido no pasa de 520 px. La llamada va a pantalla completa (sin barra) y se cierra sola 2,5 s después de terminar. El estado del registro va en el título; el aviso grande sólo para errores.
 - Tests: lógica en Rust con tests unitarios; integración contra una PBX de pruebas, nunca producción.
 - Cada decisión de arquitectura relevante → ADR en `docs/adr/`.
 
@@ -166,6 +167,7 @@ cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -
 # Pruebas sin PBX real (registrar TLS local en Python): registro, OPTIONS y llamada entrante
 ./scripts/test-registration.sh
 ./scripts/test-transfer.sh                                          # transferencia ciega (404 y correcta)
+#   varias cuentas: integration_test/multi_account_test.dart (registrar con --invite-user 208; ver cabecera)
 ./scripts/screenshots.sh emulator-5554|macos                        # capturas de todas las pantallas con datos de ejemplo
 ./scripts/generate-icons.py                                         # regenera los iconos (rsvg-convert + Pillow)
 ./scripts/test-android-incoming.sh emulator-5554 [reject|answer]   # Telecom, notificación, altavoz

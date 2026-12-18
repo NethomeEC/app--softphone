@@ -135,11 +135,11 @@ return transferFailed(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( RegState state,  int code,  String reason)?  registration,TResult Function( int callId,  String remote,  String remoteName)?  incomingCall,TResult Function( int callId,  CallStatus state,  int code,  String reason)?  callState,TResult Function( int callId,  MediaStatus state,  bool secure)?  callMedia,TResult Function( bool connected,  String host,  String? tlsError)?  transport,TResult Function( int level,  String message)?  log,TResult Function( int callId,  int code,  String reason)?  transferFailed,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( int accountId,  RegState state,  int code,  String reason)?  registration,TResult Function( int accountId,  int callId,  String remote,  String remoteName)?  incomingCall,TResult Function( int callId,  CallStatus state,  int code,  String reason)?  callState,TResult Function( int callId,  MediaStatus state,  bool secure)?  callMedia,TResult Function( bool connected,  String host,  String? tlsError)?  transport,TResult Function( int level,  String message)?  log,TResult Function( int callId,  int code,  String reason)?  transferFailed,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case SipEvent_Registration() when registration != null:
-return registration(_that.state,_that.code,_that.reason);case SipEvent_IncomingCall() when incomingCall != null:
-return incomingCall(_that.callId,_that.remote,_that.remoteName);case SipEvent_CallState() when callState != null:
+return registration(_that.accountId,_that.state,_that.code,_that.reason);case SipEvent_IncomingCall() when incomingCall != null:
+return incomingCall(_that.accountId,_that.callId,_that.remote,_that.remoteName);case SipEvent_CallState() when callState != null:
 return callState(_that.callId,_that.state,_that.code,_that.reason);case SipEvent_CallMedia() when callMedia != null:
 return callMedia(_that.callId,_that.state,_that.secure);case SipEvent_Transport() when transport != null:
 return transport(_that.connected,_that.host,_that.tlsError);case SipEvent_Log() when log != null:
@@ -162,11 +162,11 @@ return transferFailed(_that.callId,_that.code,_that.reason);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( RegState state,  int code,  String reason)  registration,required TResult Function( int callId,  String remote,  String remoteName)  incomingCall,required TResult Function( int callId,  CallStatus state,  int code,  String reason)  callState,required TResult Function( int callId,  MediaStatus state,  bool secure)  callMedia,required TResult Function( bool connected,  String host,  String? tlsError)  transport,required TResult Function( int level,  String message)  log,required TResult Function( int callId,  int code,  String reason)  transferFailed,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( int accountId,  RegState state,  int code,  String reason)  registration,required TResult Function( int accountId,  int callId,  String remote,  String remoteName)  incomingCall,required TResult Function( int callId,  CallStatus state,  int code,  String reason)  callState,required TResult Function( int callId,  MediaStatus state,  bool secure)  callMedia,required TResult Function( bool connected,  String host,  String? tlsError)  transport,required TResult Function( int level,  String message)  log,required TResult Function( int callId,  int code,  String reason)  transferFailed,}) {final _that = this;
 switch (_that) {
 case SipEvent_Registration():
-return registration(_that.state,_that.code,_that.reason);case SipEvent_IncomingCall():
-return incomingCall(_that.callId,_that.remote,_that.remoteName);case SipEvent_CallState():
+return registration(_that.accountId,_that.state,_that.code,_that.reason);case SipEvent_IncomingCall():
+return incomingCall(_that.accountId,_that.callId,_that.remote,_that.remoteName);case SipEvent_CallState():
 return callState(_that.callId,_that.state,_that.code,_that.reason);case SipEvent_CallMedia():
 return callMedia(_that.callId,_that.state,_that.secure);case SipEvent_Transport():
 return transport(_that.connected,_that.host,_that.tlsError);case SipEvent_Log():
@@ -185,11 +185,11 @@ return transferFailed(_that.callId,_that.code,_that.reason);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( RegState state,  int code,  String reason)?  registration,TResult? Function( int callId,  String remote,  String remoteName)?  incomingCall,TResult? Function( int callId,  CallStatus state,  int code,  String reason)?  callState,TResult? Function( int callId,  MediaStatus state,  bool secure)?  callMedia,TResult? Function( bool connected,  String host,  String? tlsError)?  transport,TResult? Function( int level,  String message)?  log,TResult? Function( int callId,  int code,  String reason)?  transferFailed,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( int accountId,  RegState state,  int code,  String reason)?  registration,TResult? Function( int accountId,  int callId,  String remote,  String remoteName)?  incomingCall,TResult? Function( int callId,  CallStatus state,  int code,  String reason)?  callState,TResult? Function( int callId,  MediaStatus state,  bool secure)?  callMedia,TResult? Function( bool connected,  String host,  String? tlsError)?  transport,TResult? Function( int level,  String message)?  log,TResult? Function( int callId,  int code,  String reason)?  transferFailed,}) {final _that = this;
 switch (_that) {
 case SipEvent_Registration() when registration != null:
-return registration(_that.state,_that.code,_that.reason);case SipEvent_IncomingCall() when incomingCall != null:
-return incomingCall(_that.callId,_that.remote,_that.remoteName);case SipEvent_CallState() when callState != null:
+return registration(_that.accountId,_that.state,_that.code,_that.reason);case SipEvent_IncomingCall() when incomingCall != null:
+return incomingCall(_that.accountId,_that.callId,_that.remote,_that.remoteName);case SipEvent_CallState() when callState != null:
 return callState(_that.callId,_that.state,_that.code,_that.reason);case SipEvent_CallMedia() when callMedia != null:
 return callMedia(_that.callId,_that.state,_that.secure);case SipEvent_Transport() when transport != null:
 return transport(_that.connected,_that.host,_that.tlsError);case SipEvent_Log() when log != null:
@@ -206,9 +206,10 @@ return transferFailed(_that.callId,_that.code,_that.reason);case _:
 
 
 class SipEvent_Registration extends SipEvent {
-  const SipEvent_Registration({required this.state, required this.code, required this.reason}): super._();
+  const SipEvent_Registration({required this.accountId, required this.state, required this.code, required this.reason}): super._();
   
 
+ final  int accountId;
  final  RegState state;
  final  int code;
  final  String reason;
@@ -223,18 +224,18 @@ $SipEvent_RegistrationCopyWith<SipEvent_Registration> get copyWith => _$SipEvent
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SipEvent_Registration&&(identical(other.state, state) || other.state == state)&&(identical(other.code, code) || other.code == code)&&(identical(other.reason, reason) || other.reason == reason));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SipEvent_Registration&&(identical(other.accountId, accountId) || other.accountId == accountId)&&(identical(other.state, state) || other.state == state)&&(identical(other.code, code) || other.code == code)&&(identical(other.reason, reason) || other.reason == reason));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,state,code,reason);
+    return Object.hash(runtimeType,accountId,state,code,reason);
 }
 
 @override
 String toString() {
-    return 'SipEvent.registration(state: $state, code: $code, reason: $reason)';
+    return 'SipEvent.registration(accountId: $accountId, state: $state, code: $code, reason: $reason)';
 }
 
 
@@ -245,7 +246,7 @@ abstract mixin class $SipEvent_RegistrationCopyWith<$Res> implements $SipEventCo
   factory $SipEvent_RegistrationCopyWith(SipEvent_Registration value, $Res Function(SipEvent_Registration) _then) = _$SipEvent_RegistrationCopyWithImpl;
 @useResult
 $Res call({
- RegState state, int code, String reason
+ int accountId, RegState state, int code, String reason
 });
 
 
@@ -262,9 +263,10 @@ class _$SipEvent_RegistrationCopyWithImpl<$Res>
 
 /// Create a copy of SipEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? state = null,Object? code = null,Object? reason = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? accountId = null,Object? state = null,Object? code = null,Object? reason = null,}) {
   return _then(SipEvent_Registration(
-state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
+accountId: null == accountId ? _self.accountId : accountId // ignore: cast_nullable_to_non_nullable
+as int,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
 as RegState,code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
 as int,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
 as String,
@@ -278,9 +280,10 @@ as String,
 
 
 class SipEvent_IncomingCall extends SipEvent {
-  const SipEvent_IncomingCall({required this.callId, required this.remote, required this.remoteName}): super._();
+  const SipEvent_IncomingCall({required this.accountId, required this.callId, required this.remote, required this.remoteName}): super._();
   
 
+ final  int accountId;
  final  int callId;
  final  String remote;
  final  String remoteName;
@@ -295,18 +298,18 @@ $SipEvent_IncomingCallCopyWith<SipEvent_IncomingCall> get copyWith => _$SipEvent
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SipEvent_IncomingCall&&(identical(other.callId, callId) || other.callId == callId)&&(identical(other.remote, remote) || other.remote == remote)&&(identical(other.remoteName, remoteName) || other.remoteName == remoteName));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SipEvent_IncomingCall&&(identical(other.accountId, accountId) || other.accountId == accountId)&&(identical(other.callId, callId) || other.callId == callId)&&(identical(other.remote, remote) || other.remote == remote)&&(identical(other.remoteName, remoteName) || other.remoteName == remoteName));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,callId,remote,remoteName);
+    return Object.hash(runtimeType,accountId,callId,remote,remoteName);
 }
 
 @override
 String toString() {
-    return 'SipEvent.incomingCall(callId: $callId, remote: $remote, remoteName: $remoteName)';
+    return 'SipEvent.incomingCall(accountId: $accountId, callId: $callId, remote: $remote, remoteName: $remoteName)';
 }
 
 
@@ -317,7 +320,7 @@ abstract mixin class $SipEvent_IncomingCallCopyWith<$Res> implements $SipEventCo
   factory $SipEvent_IncomingCallCopyWith(SipEvent_IncomingCall value, $Res Function(SipEvent_IncomingCall) _then) = _$SipEvent_IncomingCallCopyWithImpl;
 @useResult
 $Res call({
- int callId, String remote, String remoteName
+ int accountId, int callId, String remote, String remoteName
 });
 
 
@@ -334,9 +337,10 @@ class _$SipEvent_IncomingCallCopyWithImpl<$Res>
 
 /// Create a copy of SipEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? callId = null,Object? remote = null,Object? remoteName = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? accountId = null,Object? callId = null,Object? remote = null,Object? remoteName = null,}) {
   return _then(SipEvent_IncomingCall(
-callId: null == callId ? _self.callId : callId // ignore: cast_nullable_to_non_nullable
+accountId: null == accountId ? _self.accountId : accountId // ignore: cast_nullable_to_non_nullable
+as int,callId: null == callId ? _self.callId : callId // ignore: cast_nullable_to_non_nullable
 as int,remote: null == remote ? _self.remote : remote // ignore: cast_nullable_to_non_nullable
 as String,remoteName: null == remoteName ? _self.remoteName : remoteName // ignore: cast_nullable_to_non_nullable
 as String,

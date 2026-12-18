@@ -161,6 +161,16 @@ class _CallViewState extends State<CallView> {
                 style: text.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
+            // Con varias cuentas, por cuál entra o sale la llamada.
+            if (ctl.accounts.length > 1 && ctl.accountById(c.accountId) != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l.callVia(ctl.accountById(c.accountId)!.label),
+                  style: text.labelLarge?.copyWith(color: scheme.primary),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             const SizedBox(height: 8),
             Text(
               _statusText(l, c),

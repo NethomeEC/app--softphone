@@ -13,7 +13,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get appTitle => 'LibreVoice';
 
   @override
-  String get tabKeypad => 'Tastatur';
+  String get tabKeypad => 'Telefon';
 
   @override
   String get tabRecents => 'Anrufliste';
@@ -561,4 +561,60 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsSectionGeneral => 'Allgemein';
+
+  @override
+  String get accountName => 'Kontoname';
+
+  @override
+  String get accountNameHint => 'Büro';
+
+  @override
+  String get accountsTitle => 'SIP-Konten';
+
+  @override
+  String accountsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Konten',
+      one: '1 Konto',
+      zero: 'Keines',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get accountAdd => 'Konto hinzufügen';
+
+  @override
+  String get accountEdit => 'Konto bearbeiten';
+
+  @override
+  String get accountDelete => 'Konto löschen';
+
+  @override
+  String get accountDeleteBody =>
+      'Einstellungen und Passwort werden von diesem Gerät entfernt.';
+
+  @override
+  String get presenceOnline => 'Online';
+
+  @override
+  String get presenceAway => 'Abwesend';
+
+  @override
+  String get presenceOffline => 'Offline';
+
+  @override
+  String callVia(String name) {
+    return 'Über $name';
+  }
+
+  @override
+  String errorAccountOffline(String name) {
+    return 'Das Konto $name ist nicht verbunden.';
+  }
+
+  @override
+  String get accountsManage => 'Konten verwalten';
 }

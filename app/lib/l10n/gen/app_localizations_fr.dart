@@ -13,7 +13,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get appTitle => 'LibreVoice';
 
   @override
-  String get tabKeypad => 'Clavier';
+  String get tabKeypad => 'Téléphone';
 
   @override
   String get tabRecents => 'Récents';
@@ -563,4 +563,60 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsSectionGeneral => 'Général';
+
+  @override
+  String get accountName => 'Nom du compte';
+
+  @override
+  String get accountNameHint => 'Bureau';
+
+  @override
+  String get accountsTitle => 'Comptes SIP';
+
+  @override
+  String accountsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comptes',
+      one: '1 compte',
+      zero: 'Aucun',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get accountAdd => 'Ajouter un compte';
+
+  @override
+  String get accountEdit => 'Modifier le compte';
+
+  @override
+  String get accountDelete => 'Supprimer le compte';
+
+  @override
+  String get accountDeleteBody =>
+      'Ses réglages et son mot de passe seront effacés de cet appareil.';
+
+  @override
+  String get presenceOnline => 'Connecté';
+
+  @override
+  String get presenceAway => 'Absent';
+
+  @override
+  String get presenceOffline => 'Déconnecté';
+
+  @override
+  String callVia(String name) {
+    return 'Via $name';
+  }
+
+  @override
+  String errorAccountOffline(String name) {
+    return 'Le compte $name n\'est pas connecté.';
+  }
+
+  @override
+  String get accountsManage => 'Gérer les comptes';
 }

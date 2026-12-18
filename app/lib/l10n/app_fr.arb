@@ -1,7 +1,7 @@
 {
   "@@locale": "fr",
   "appTitle": "LibreVoice",
-  "tabKeypad": "Clavier",
+  "tabKeypad": "Téléphone",
   "tabRecents": "Récents",
   "settings": "Réglages",
   "cancel": "Annuler",
@@ -165,5 +165,19 @@
   "actionHideKeypad": "Masquer le clavier",
   "settingsSectionAccount": "Compte",
   "settingsSectionCalls": "Appels",
-  "settingsSectionGeneral": "Général"
+  "settingsSectionGeneral": "Général",
+  "accountName": "Nom du compte",
+  "accountNameHint": "Bureau",
+  "accountsTitle": "Comptes SIP",
+  "accountsCount": "{count, plural, =0{Aucun} =1{1 compte} other{{count} comptes}}",
+  "accountAdd": "Ajouter un compte",
+  "accountEdit": "Modifier le compte",
+  "accountDelete": "Supprimer le compte",
+  "accountDeleteBody": "Ses réglages et son mot de passe seront effacés de cet appareil.",
+  "presenceOnline": "Connecté",
+  "presenceAway": "Absent",
+  "presenceOffline": "Déconnecté",
+  "callVia": "Via {name}",
+  "errorAccountOffline": "Le compte {name} n'est pas connecté.",
+  "accountsManage": "Gérer les comptes"
 }

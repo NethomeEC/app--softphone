@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/app_settings.dart';
 import '../core/softphone_controller.dart';
 import '../l10n/gen/app_localizations.dart';
-import 'account_screen.dart';
+import 'accounts_screen.dart';
 import 'audio_devices_screen.dart';
 import 'certificates_screen.dart';
 import 'logs_screen.dart';
@@ -47,7 +47,6 @@ class SettingsScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([controller, controller.settings]),
       builder: (context, _) {
-        final account = controller.account;
         final code = controller.settings.localeCode;
         return Scaffold(
           appBar: AppBar(title: Text(l.settings)),
@@ -59,13 +58,9 @@ class SettingsScreen extends StatelessWidget {
                   _Section(l.settingsSectionAccount),
                   ListTile(
                     leading: const Icon(Icons.manage_accounts_outlined),
-                    title: Text(l.settingsAccount),
-                    subtitle: Text(
-                      account == null
-                          ? l.settingsAccountNone
-                          : '${account.extension}@${account.host}',
-                    ),
-                    onTap: () => _open(context, AccountScreen(controller: controller)),
+                    title: Text(l.accountsTitle),
+                    subtitle: Text(l.accountsCount(controller.accounts.length)),
+                    onTap: () => _open(context, AccountsScreen(controller: controller)),
                   ),
                   ListTile(
                     leading: const Icon(Icons.verified_user_outlined),

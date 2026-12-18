@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "appTitle": "LibreVoice",
-  "tabKeypad": "Keypad",
+  "tabKeypad": "Phone",
   "tabRecents": "Recents",
   "settings": "Settings",
   "cancel": "Cancel",
@@ -165,5 +165,19 @@
   "actionHideKeypad": "Hide keypad",
   "settingsSectionAccount": "Account",
   "settingsSectionCalls": "Calls",
-  "settingsSectionGeneral": "General"
+  "settingsSectionGeneral": "General",
+  "accountName": "Account name",
+  "accountNameHint": "Office",
+  "accountsTitle": "SIP accounts",
+  "accountsCount": "{count, plural, =0{None} =1{1 account} other{{count} accounts}}",
+  "accountAdd": "Add account",
+  "accountEdit": "Edit account",
+  "accountDelete": "Delete account",
+  "accountDeleteBody": "Its settings and password will be removed from this device.",
+  "presenceOnline": "Online",
+  "presenceAway": "Away",
+  "presenceOffline": "Offline",
+  "callVia": "Via {name}",
+  "errorAccountOffline": "The account {name} isn't connected.",
+  "accountsManage": "Manage accounts"
 }

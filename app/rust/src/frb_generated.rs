@@ -242,12 +242,14 @@ fn wire__crate__api__softphone__make_call_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             let api_destination = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::softphone::make_call(api_destination)?;
+                        let output_ok =
+                            crate::api::softphone::make_call(api_account_id, api_destination)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -311,11 +313,13 @@ fn wire__crate__api__softphone__refresh_registration_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::softphone::refresh_registration()?;
+                        let output_ok =
+                            crate::api::softphone::refresh_registration(api_account_id)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -415,11 +419,12 @@ fn wire__crate__api__softphone__remove_account_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::softphone::remove_account()?;
+                        let output_ok = crate::api::softphone::remove_account(api_account_id)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -775,14 +780,18 @@ fn wire__crate__api__softphone__transfer_call_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             let api_call_id = <i32>::sse_decode(&mut deserializer);
             let api_destination = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok =
-                            crate::api::softphone::transfer_call(api_call_id, api_destination)?;
+                        let output_ok = crate::api::softphone::transfer_call(
+                            api_account_id,
+                            api_call_id,
+                            api_destination,
+                        )?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -976,20 +985,24 @@ impl SseDecode for crate::api::softphone::SipEvent {
         let mut tag_ = <i32>::sse_decode(deserializer);
         match tag_ {
             0 => {
+                let mut var_accountId = <i32>::sse_decode(deserializer);
                 let mut var_state = <crate::api::softphone::RegState>::sse_decode(deserializer);
                 let mut var_code = <u16>::sse_decode(deserializer);
                 let mut var_reason = <String>::sse_decode(deserializer);
                 return crate::api::softphone::SipEvent::Registration {
+                    account_id: var_accountId,
                     state: var_state,
                     code: var_code,
                     reason: var_reason,
                 };
             }
             1 => {
+                let mut var_accountId = <i32>::sse_decode(deserializer);
                 let mut var_callId = <i32>::sse_decode(deserializer);
                 let mut var_remote = <String>::sse_decode(deserializer);
                 let mut var_remoteName = <String>::sse_decode(deserializer);
                 return crate::api::softphone::SipEvent::IncomingCall {
+                    account_id: var_accountId,
                     call_id: var_callId,
                     remote: var_remote,
                     remote_name: var_remoteName,
@@ -1287,22 +1300,26 @@ impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             crate::api::softphone::SipEvent::Registration {
+                account_id,
                 state,
                 code,
                 reason,
             } => [
                 0.into_dart(),
+                account_id.into_into_dart().into_dart(),
                 state.into_into_dart().into_dart(),
                 code.into_into_dart().into_dart(),
                 reason.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::softphone::SipEvent::IncomingCall {
+                account_id,
                 call_id,
                 remote,
                 remote_name,
             } => [
                 1.into_dart(),
+                account_id.into_into_dart().into_dart(),
                 call_id.into_into_dart().into_dart(),
                 remote.into_into_dart().into_dart(),
                 remote_name.into_into_dart().into_dart(),
@@ -1586,21 +1603,25 @@ impl SseEncode for crate::api::softphone::SipEvent {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         match self {
             crate::api::softphone::SipEvent::Registration {
+                account_id,
                 state,
                 code,
                 reason,
             } => {
                 <i32>::sse_encode(0, serializer);
+                <i32>::sse_encode(account_id, serializer);
                 <crate::api::softphone::RegState>::sse_encode(state, serializer);
                 <u16>::sse_encode(code, serializer);
                 <String>::sse_encode(reason, serializer);
             }
             crate::api::softphone::SipEvent::IncomingCall {
+                account_id,
                 call_id,
                 remote,
                 remote_name,
             } => {
                 <i32>::sse_encode(1, serializer);
+                <i32>::sse_encode(account_id, serializer);
                 <i32>::sse_encode(call_id, serializer);
                 <String>::sse_encode(remote, serializer);
                 <String>::sse_encode(remote_name, serializer);

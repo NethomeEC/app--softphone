@@ -9,11 +9,12 @@ final _hostRe = RegExp(r'^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$');
 final _hostPortRe = RegExp(r'^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:\d{1,5})?$');
 final _userRe = RegExp(r'^[A-Za-z0-9_.+-]+$');
 
-/// Configuración manual de la cuenta SIP.
+/// Alta o edición manual de una cuenta SIP ([accountId] null = cuenta nueva).
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, required this.controller});
+  const AccountScreen({super.key, required this.controller, this.accountId});
 
   final SoftphoneController controller;
+  final String? accountId;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -21,6 +22,7 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   final _form = GlobalKey<FormState>();
+  final _accountName = TextEditingController();
   final _host = TextEditingController();
   final _port = TextEditingController();
   final _ext = TextEditingController();
@@ -37,17 +39,14 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   void initState() {
     super.initState();
-    final current = widget.controller.account;
-    if (current != null) {
-      _fill(current);
-    } else {
-      widget.controller.store.loadDraft().then((d) {
-        if (d != null && mounted) setState(() => _fill(d));
-      });
-    }
+    final current = widget.controller.accountById(widget.accountId);
+    if (current != null) _fill(current);
   }
 
+  AccountSettings? get _existing => widget.controller.accountById(widget.accountId);
+
   void _fill(AccountSettings s) {
+    _accountName.text = s.name ?? '';
     _host.text = s.host;
     _port.text = s.port == 0 ? '' : s.port.toString();
     _ext.text = s.extension;
@@ -63,7 +62,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   void dispose() {
-    for (final c in [_host, _port, _ext, _secret, _name, _authUser, _proxy, _stun]) {
+    for (final c in [_accountName, _host, _port, _ext, _secret, _name, _authUser, _proxy, _stun]) {
       c.dispose();
     }
     super.dispose();
@@ -73,9 +72,11 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    final secret = _secret.text.isNotEmpty ? _secret.text : widget.controller.account?.secret ?? '';
+    final secret = _secret.text.isNotEmpty ? _secret.text : _existing?.secret ?? '';
     await widget.controller.connect(
       AccountSettings(
+        id: widget.accountId ?? '',
+        name: _opt(_accountName),
         host: _host.text.trim(),
         port: int.tryParse(_port.text.trim()) ?? 0,
         transport: _transport,
@@ -104,15 +105,35 @@ class _AccountScreenState extends State<AccountScreen> {
     return null;
   }
 
+  Future<void> _confirmDelete(BuildContext context) async {
+    final l = AppLocalizations.of(context);
+    final a = _existing;
+    if (a == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${l.accountDelete}: ${a.label}'),
+        content: Text(l.accountDeleteBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: Text(l.delete)),
+        ],
+      ),
+    );
+    if (!(ok ?? false)) return;
+    await widget.controller.deleteAccount(a.id);
+    if (context.mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final hasAccount = widget.controller.account != null;
+    final hasAccount = _existing != null;
     final scheme = Theme.of(context).colorScheme;
     final insecure = _transport != SipTransport.tls;
     const gap = SizedBox(height: 12);
     return Scaffold(
-      appBar: AppBar(title: Text(l.accountTitle)),
+      appBar: AppBar(title: Text(hasAccount ? l.accountEdit : l.accountAdd)),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
@@ -121,6 +142,16 @@ class _AccountScreenState extends State<AccountScreen> {
             child: ListView(
               padding: const EdgeInsets.all(24),
               children: [
+                TextFormField(
+                  controller: _accountName,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: l.accountName,
+                    hintText: l.accountNameHint,
+                    prefixIcon: const Icon(Icons.label_outline),
+                  ),
+                ),
+                gap,
                 TextFormField(
                   controller: _host,
                   decoration: InputDecoration(
@@ -270,11 +301,8 @@ class _AccountScreenState extends State<AccountScreen> {
                       foregroundColor: Theme.of(context).colorScheme.error,
                       side: BorderSide(color: Theme.of(context).colorScheme.error),
                     ),
-                    onPressed: () async {
-                      await widget.controller.logout();
-                      if (context.mounted) Navigator.of(context).pop();
-                    },
-                    label: Text(l.logout),
+                    onPressed: () => _confirmDelete(context),
+                    label: Text(l.accountDelete),
                   ),
                 ],
               ],

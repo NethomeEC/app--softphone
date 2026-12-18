@@ -1,44 +1,56 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../core/softphone_controller.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'account_screen.dart';
+import 'accounts_screen.dart';
 import 'call_view.dart';
 import 'contacts_screen.dart';
 import 'dialer.dart';
 import 'recents.dart';
 import 'settings_screen.dart';
-import 'theme.dart';
 
-/// Pantalla principal: marcador, recientes y contactos, o la llamada en curso.
+/// Pantalla principal: tres módulos (teléfono, recientes y contactos) o la llamada en curso.
 ///
-/// En ventanas anchas (escritorio, tabletas en horizontal) usa navegación lateral y deja el
-/// marcador siempre visible a la derecha.
+/// En escritorio la ventana es estrecha (se deja abierta junto al navegador) y los módulos van
+/// en una barra lateral; también en tabletas en horizontal. En móvil, barra inferior.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.controller});
 
   final SoftphoneController controller;
 
-  /// Ancho a partir del cual se usan dos paneles.
-  static const wideBreakpoint = 840.0;
+  /// Ancho a partir del cual una tableta usa la barra lateral.
+  static const railBreakpoint = 840.0;
+
+  /// Ancho máximo del contenido si el usuario agranda la ventana.
+  static const maxContentWidth = 520.0;
+
+  static final bool _isDesktop =
+      !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// 0 teclado, 1 recientes, 2 contactos.
+  /// 0 teléfono (marcador), 1 recientes, 2 contactos.
   int _tab = 0;
 
   SoftphoneController get controller => widget.controller;
 
-  Future<void> _dial(BuildContext context, String number) async {
+  /// [accountId]: cuenta por la que llamar (devolver una llamada usa la de entrada); null =
+  /// la seleccionada en el título.
+  Future<void> _dial(BuildContext context, String number, {String? accountId}) async {
     final l = AppLocalizations.of(context);
-    final error = await controller.dial(number);
+    final error = await controller.dial(number, accountId: accountId);
     if (error == null || !context.mounted) return;
     final text = switch (error) {
       DialBusy() => l.errorCallInProgress,
       DialNoMicrophone() => l.errorMicPermission,
+      DialAccountOffline(:final account) => l.errorAccountOffline(account),
       DialFailed(:final detail) => l.errorCallFailed(detail),
     };
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -77,14 +89,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           );
         }
-        final wide = MediaQuery.sizeOf(context).width >= HomeScreen.wideBreakpoint;
-        // En dos paneles el teclado está siempre a la derecha: la lista muestra recientes o
-        // contactos.
-        final listTab = wide && _tab == 0 ? 1 : _tab;
-        final showRecents = listTab == 1;
+        final rail =
+            HomeScreen._isDesktop || MediaQuery.sizeOf(context).width >= HomeScreen.railBreakpoint;
+        final showRecents = _tab == 1;
 
         Widget pane(int tab) => switch (tab) {
-          1 => Recents(controller: controller, onCall: (n) => _dial(context, n)),
+          1 => Recents(
+            controller: controller,
+            onCall: (n, accountId) => _dial(context, n, accountId: accountId),
+          ),
           2 => ContactsTab(book: controller.contacts, onCall: (n) => _dial(context, n)),
           _ => Dialer(
             enabled: controller.registration == RegistrationView.registered,
@@ -103,7 +116,9 @@ class _HomeScreenState extends State<HomeScreen> {
             centerTitle: false,
             title: AccountStatusTitle(
               controller: controller,
-              onTap: () => _open(context, AccountScreen(controller: controller)),
+              onTap: () => controller.accounts.isEmpty
+                  ? _open(context, AccountScreen(controller: controller))
+                  : showAccountSwitcher(context, controller),
             ),
             actions: [
               if (showRecents && controller.history.isNotEmpty)
@@ -120,41 +135,35 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           body: SafeArea(
-            child: wide
-                ? Row(
-                    children: [
-                      NavigationRail(
-                        selectedIndex: listTab == 2 ? 1 : 0,
-                        onDestinationSelected: (i) => _selectTab(i == 0 ? 1 : 2),
-                        labelType: NavigationRailLabelType.all,
-                        destinations: [
-                          NavigationRailDestination(
-                            icon: _recentsBadge(Icons.history),
-                            label: Text(l.tabRecents),
-                          ),
-                          NavigationRailDestination(
-                            icon: const Icon(Icons.contacts_outlined),
-                            selectedIcon: const Icon(Icons.contacts),
-                            label: Text(l.tabContacts),
-                          ),
-                        ],
+            child: Row(
+              children: [
+                if (rail) ...[
+                  NavigationRail(
+                    selectedIndex: _tab,
+                    onDestinationSelected: _selectTab,
+                    labelType: NavigationRailLabelType.all,
+                    destinations: [
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.dialpad),
+                        label: Text(l.tabKeypad),
                       ),
-                      const VerticalDivider(width: 1),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            banner,
-                            Expanded(child: pane(listTab)),
-                          ],
-                        ),
+                      NavigationRailDestination(
+                        icon: _recentsBadge(Icons.history),
+                        label: Text(l.tabRecents),
                       ),
-                      const VerticalDivider(width: 1),
-                      SizedBox(width: 380, child: pane(0)),
+                      NavigationRailDestination(
+                        icon: const Icon(Icons.contacts_outlined),
+                        selectedIcon: const Icon(Icons.contacts),
+                        label: Text(l.tabContacts),
+                      ),
                     ],
-                  )
-                : Center(
+                  ),
+                  const VerticalDivider(width: 1),
+                ],
+                Expanded(
+                  child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
+                      constraints: const BoxConstraints(maxWidth: HomeScreen.maxContentWidth),
                       child: Column(
                         children: [
                           banner,
@@ -163,8 +172,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+                ),
+              ],
+            ),
           ),
-          bottomNavigationBar: wide
+          bottomNavigationBar: rail
               ? null
               : NavigationBar(
                   selectedIndex: _tab,
@@ -201,7 +213,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Título de la barra: la cuenta y su estado, con un punto de color. Tocarlo abre la cuenta.
+/// Título de la barra: nombre de la cuenta seleccionada y su estado, con un punto de color.
+/// Tocarlo abre el menú de cuentas (cambiar, conectar, ausente, desconectar).
 class AccountStatusTitle extends StatelessWidget {
   const AccountStatusTitle({super.key, required this.controller, required this.onTap});
 
@@ -215,12 +228,7 @@ class AccountStatusTitle extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final account = controller.account;
     if (account == null) return Text(l.appTitle);
-    final (color, status) = switch (controller.registration) {
-      RegistrationView.registered => (CallColors.of(context).call, l.regRegistered),
-      RegistrationView.registering => (const Color(0xFFE3A008), l.regRegistering),
-      RegistrationView.failed => (scheme.error, l.regFailed),
-      RegistrationView.none => (scheme.outline, l.regDisconnected),
-    };
+    final (color, status) = accountStatus(context, controller, account);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -229,29 +237,19 @@ class AccountStatusTitle extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Semantics(
-              label: status,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-            ),
+            StatusDot(color: color, label: status),
             const SizedBox(width: 10),
             Flexible(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${account.extension}@${account.host}',
-                    style: text.titleMedium,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  Text(account.label, style: text.titleMedium, overflow: TextOverflow.ellipsis),
                   Text(status, style: text.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
                 ],
               ),
             ),
+            Icon(Icons.arrow_drop_down, color: scheme.onSurfaceVariant),
           ],
         ),
       ),

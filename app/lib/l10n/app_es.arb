@@ -1,7 +1,7 @@
 {
   "@@locale": "es",
   "appTitle": "LibreVoice",
-  "tabKeypad": "Teclado",
+  "tabKeypad": "Teléfono",
   "tabRecents": "Recientes",
   "settings": "Ajustes",
   "cancel": "Cancelar",
@@ -273,5 +273,40 @@
   "actionHideKeypad": "Ocultar teclado",
   "settingsSectionAccount": "Cuenta",
   "settingsSectionCalls": "Llamadas",
-  "settingsSectionGeneral": "General"
+  "settingsSectionGeneral": "General",
+  "accountName": "Nombre de la cuenta",
+  "accountNameHint": "Oficina",
+  "accountsTitle": "Cuentas SIP",
+  "accountsCount": "{count, plural, =0{Ninguna} =1{1 cuenta} other{{count} cuentas}}",
+  "@accountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAdd": "Añadir cuenta",
+  "accountEdit": "Editar cuenta",
+  "accountDelete": "Eliminar cuenta",
+  "accountDeleteBody": "Se borrarán sus datos y su contraseña de este dispositivo.",
+  "presenceOnline": "Conectada",
+  "presenceAway": "Ausente",
+  "presenceOffline": "Desconectada",
+  "callVia": "Por {name}",
+  "@callVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "errorAccountOffline": "La cuenta {name} no está conectada.",
+  "@errorAccountOffline": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accountsManage": "Gestionar cuentas"
 }

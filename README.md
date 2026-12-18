@@ -13,6 +13,7 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 ## Funciones
 
 - Cuenta SIP manual: servidor, usuario, contraseña, nombre visible, usuario de autenticación, proxy de salida y STUN.
+- **Varias cuentas** a la vez, cada una con su nombre. Recibes por todas las conectadas y llamas por la que elijas arriba; cada cuenta se puede poner ausente o desconectar con un toque, y devolver una llamada sale por la misma cuenta.
 - Transporte **UDP, TCP o TLS**. Con TLS el certificado del servidor se verifica siempre.
 - Cifrado del audio **SRTP** (SDES) obligatorio, opcional o desactivado. Cada llamada muestra si el audio va cifrado.
 - Llamar, contestar, rechazar, colgar, silenciar, espera y teclado DTMF (RFC 4733 con SIP INFO como alternativa).
@@ -121,7 +122,6 @@ Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.
 
 **Después**
 - Notificaciones push en iPhone/iPad para recibir llamadas con la app cerrada.
-- Varias cuentas.
 - Transferencia atendida, segunda llamada y conferencia a tres.
 - Buzón de voz (MWI), G.722 y orden de codecs.
 - Aprovisionamiento por código QR.

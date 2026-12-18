@@ -11,6 +11,7 @@ import 'package:librevoice/core/call_history.dart';
 import 'package:librevoice/core/contacts.dart';
 import 'package:librevoice/core/softphone_controller.dart';
 import 'package:librevoice/main.dart';
+import 'package:librevoice/ui/home_screen.dart' show AccountStatusTitle;
 import 'package:librevoice/src/rust/frb_generated.dart';
 
 import 'test_stores.dart';
@@ -108,6 +109,7 @@ void main() {
     await controller.importCertificates(base64.decode(_ca));
     await controller.connect(
       const AccountSettings(
+        name: 'Oficina',
         host: 'localhost',
         port: _port,
         transport: SipTransport.tls,
@@ -117,10 +119,29 @@ void main() {
         srtp: SrtpPolicy.disabled,
       ),
     );
+    // Segunda cuenta, ausente: se ve en el menú del título.
+    await controller.connect(
+      const AccountSettings(
+        name: 'Casa',
+        host: 'localhost',
+        port: _port,
+        transport: SipTransport.tls,
+        extension: '208',
+        secret: 'test',
+        srtp: SrtpPolicy.disabled,
+      ),
+    );
+    await controller.setPresence(controller.accounts.last.id, AccountPresence.away);
+    await controller.selectAccount(controller.accounts.first.id);
     await _until(tester, () => controller.registration == RegistrationView.registered);
     expect(controller.registration, RegistrationView.registered);
     controller.markMissedSeen(); // sin badge en la primera captura… se vuelve a ver en Recientes
     await _shot(tester, '01-teclado');
+
+    await _tap(tester, find.byType(AccountStatusTitle));
+    await _shot(tester, '01b-cuentas');
+    await tester.tapAt(const Offset(10, 10)); // cierra la hoja
+    await _until(tester, () => false, seconds: 1);
 
     await tester.tap(find.text('1'));
     await tester.tap(find.text('0'));
