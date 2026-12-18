@@ -6,8 +6,10 @@ plugins {
 
 android {
     namespace = "ec.nethome.nethome_softphone"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // permission_handler_android exige compilar contra API 37.
+    compileSdk = 37
+    // Misma versión de NDK con la que scripts/build-deps-android.sh compila pjproject.
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -19,7 +21,8 @@ android {
         applicationId = "ec.nethome.nethome_softphone"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Android 8.0+: necesario para ConnectionService autogestionado (integración de llamadas).
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

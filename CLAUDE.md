@@ -87,17 +87,32 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
   lib/core/                    SoftphoneController (estado, ChangeNotifier) y AccountStore (prefs + secure storage)
   lib/ui/                      pantallas: home, marcador, llamada, cuenta, logs
   lib/src/rust/                GENERADO por flutter_rust_bridge_codegen: no editar a mano
-scripts/                       descarga/compilación de pjproject y config_site.h
-third_party/                   (ignorado en git) fuente de pjproject y builds por plataforma
+scripts/                       versions.env (versiones fijadas), fetch-*.sh, build-*-<plataforma>.sh, config_site.h
+third_party/                   (ignorado en git) src/ (fuentes), pjproject/, build/<plataforma>/ (OpenSSL+Opus+pjproject)
+app/assets/certs/cacert.pem    bundle de CAs de Mozilla que se pasa a OpenSSL en todas las plataformas
 (api/, docs/adr/, patches/)    futuros
 ```
 
 Capa C: el shim es la **única** pieza que incluye cabeceras de pjproject. Rust no usa bindgen; si se añade una función al shim, declararla a mano en `pjsua-sys/src/lib.rs`.
 
+## Plataformas y dispositivos
+
+Objetivo: el máximo de dispositivos salvo TV. Estado:
+
+| Plataforma | Dispositivos | Arquitecturas | Mínimo | Estado |
+|---|---|---|---|---|
+| macOS | Mac | arm64 (x86_64 pendiente) | 12.0 | ✅ probado contra FreePBX |
+| iOS / iPadOS | iPhone, iPad (universal, todas las orientaciones en iPad) | arm64; simulador arm64 + x86_64 | iOS 15.0 | ✅ arranca en simulador iPhone; iPad sin probar |
+| Android | teléfonos, tablets, plegables, Chromebooks (touchscreen/telefonía no obligatorios) | arm64-v8a, armeabi-v7a, x86_64 (+x86 sólo para que compile) | API 26 (8.0) | ✅ arranca en emulador (debug y release) |
+| Windows | PC | x86_64, arm64 | 10 | ⏳ requiere host Windows / CI |
+| Linux | PC | x86_64, arm64 | — | ⏳ requiere host Linux / CI |
+
+Fuera: TV, relojes, coches. API 26 en Android por ConnectionService autogestionado (fase siguiente).
+
 ## Alcance funcional (basado en Linphone)
 
 **v1 — cliente SIP simple** ✅ verificada en macOS contra el FreePBX de Nethome (2026-12-17): registro TLS y llamadas en ambos sentidos con SRTP.
-- Primero en **macOS** (máquina de desarrollo); siguiente: el resto de plataformas.
+- Compila y arranca en macOS, iOS y Android (ver tabla). Pendiente en móvil: altavoz, CallKit/ConnectionService, push.
 - Configuración manual: host, puerto (5061 por defecto), extensión, secret. Guardados localmente (secret en Keychain).
 - REGISTER sobre TLS, SRTP obligatorio, llamar / contestar / colgar, mute, hold, DTMF.
 - CLI de pruebas en Rust (`softphone-cli`) para validar contra FreePBX sin la UI.
@@ -145,7 +160,10 @@ Capa C: el shim es la **única** pieza que incluye cabeceras de pjproject. Rust 
 - Los callbacks de pjsua llegan en hilos de pjsip: convertirlos en eventos por canal y **no bloquear** dentro del callback.
 - Una sola instancia de `pjsua` por proceso; inicialización y destrucción centralizadas.
 - iOS + CallKit: no abrir el dispositivo de audio hasta `provider(_:didActivate:)`; cerrar en `didDeactivate`.
-- Versión de pjproject fijada en el submódulo; documentar cambios de `config_site.h` en `scripts/`.
+- Versiones fijadas en `scripts/versions.env`; documentar cambios de `scripts/config_site.h` aquí.
+- Android: **no** usar el preset `PJ_CONFIG_ANDROID` (desactiva punto flotante y fuerza audio JNI). La librería se carga con `dlopen` desde dart:ffi, `JNI_OnLoad` no se ejecuta y no hay JavaVM → audio por **OpenSL ES**. Oboe sería mejor latencia (pendiente).
+- iOS: `config_site.h` activa `PJ_CONFIG_IPHONE` vía `TARGET_OS_IPHONE`.
+- Los scripts abortan si pjproject queda sin TLS u Opus (`SSL support enabled` / `OPUS support enabled`).
 
 ## Convenciones
 
@@ -164,8 +182,12 @@ Open source. pjproject es **GPLv2**, por lo que la app se publica bajo GPLv2 (o 
 Entorno (macOS arm64): Rust vía Homebrew `rustup` (**añadir `/opt/homebrew/opt/rustup/bin` y `~/.cargo/bin` al PATH**), Flutter 3.47, Xcode 27, CocoaPods, `flutter_rust_bridge_codegen` 2.13, Homebrew `openssl@3` y `opus`.
 
 ```bash
-# pjproject (una vez, o al cambiar scripts/config_site.h / versión)
-./scripts/build-pjproject-macos.sh            # -> third_party/build/macos-arm64
+# Dependencias nativas (una vez, o al cambiar versions.env / config_site.h). Salida: third_party/build/<plataforma>
+./scripts/build-pjproject-macos.sh            # macos-arm64 (OpenSSL/Opus de Homebrew)
+./scripts/build-deps-android.sh               # android-{arm64-v8a,armeabi-v7a,x86_64,x86}
+./scripts/build-deps-ios.sh                   # ios-arm64, iossim-arm64, iossim-x86_64
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android \
+  aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 
 # Núcleo Rust
 cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings
@@ -177,18 +199,28 @@ cd core && cargo run -p softphone-cli -- --host pbx.ejemplo.com --ext 1001 --log
 cd app && flutter_rust_bridge_codegen generate   # tras cambiar app/rust/src/api/*
 cd app && flutter analyze && flutter test
 cd app && flutter run -d macos
-cd app && flutter test integration_test -d macos # arranca el motor SIP real
+cd app && flutter test integration_test -d macos # arranca el motor SIP real (también -d <emulador|simulador>)
+cd app && flutter build apk --release             # APK con arm64-v8a, armeabi-v7a, x86_64
+cd app && flutter build ios --simulator --debug
 ```
+
+Emuladores de prueba creados para el proyecto (sin bloqueo de pantalla): `Softphone_Phone_API_36`, `Softphone_Tablet_API_36`.
 
 Gotchas:
 - `pod install` falla con `Unicode Normalization ... ASCII-8BIT` si no hay locale UTF-8: `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`.
-- El `.app` de Debug abierto directamente (Finder/`open`) se queda con la ventana en negro; en desarrollo usar siempre `flutter run -d macos`.
+- Un build **Debug** abierto fuera de `flutter run` (Finder, `open`, lanzador de Android) se queda en negro / pantalla de carga. En desarrollo usar `flutter run`; para probar la app suelta, build release.
 - pjlib 2.18 tiene código C++ (`atomic_queue.cpp`): hay que enlazar `libc++` (build.rs y podspec).
 - OpenSSL y Opus vienen de Homebrew, compilados para la versión de macOS de la máquina (avisos `built for newer macOS version` al enlazar): la app sólo corre en esa versión o superior. Para distribuir, compilar OpenSSL/Opus propios con `-mmacosx-version-min` en `scripts/`.
 - Sólo hay pjproject para macOS arm64: un build Release universal (x86_64) fallará hasta compilar pjproject x86_64 con OpenSSL/Opus x86_64.
+- cargokit compila **todas** las arquitecturas de la plataforma aunque el APK/app no las use: Android incluye `i686` y el simulador iOS incluye `x86_64-apple-ios`. Por eso existen `android-x86` e `iossim-x86_64`.
+- OpenSSL `iossimulator-xcrun` no fija arquitectura: el script pasa `-arch x86_64` por `CFLAGS` (si no, compila arm64 y pjproject se queda sin TLS en silencio).
+- Android compila contra API 37 (`compileSdk = 37`) porque lo exige `permission_handler_android`; NDK fijado a `28.2.13676358` en `app/android/app/build.gradle.kts` (igual que las dependencias).
+- El AVD `Medium_Phone_API_36` del equipo tiene PIN: con el usuario bloqueado (`RUNNING_LOCKED`) no arranca ninguna app. Usar los AVD `Softphone_*`.
+- Simuladores iOS: la herramienta de simulador pide acceso por dispositivo; sin acceso no se usa por otra vía.
 - Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante) y `device.audio-input`; `NSMicrophoneUsageDescription` en Info.plist.
 - Secret en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo.
-- Verificación TLS con OpenSSL necesita un bundle de CAs (`/etc/ssl/cert.pem` en macOS). En móvil habrá que empaquetar uno.
+- Verificación TLS: OpenSSL necesita un fichero de CAs. La app copia `assets/certs/cacert.pem` (Mozilla) al directorio de soporte en cada arranque y lo pasa al motor, en todas las plataformas. Una CA privada (FreePBX autofirmado) requerirá opción de CA personalizada (pendiente).
+- Permiso de micrófono: `permission_handler` en Android/iOS antes de llamar/contestar (Podfile define `PERMISSION_MICROPHONE=1`).
 
 ## Decisiones abiertas
 

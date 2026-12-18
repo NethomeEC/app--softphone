@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../src/rust/api/softphone.dart' as sip;
 import 'account_store.dart';
+import 'platform_support.dart';
 
 /// Estado de una llamada (v1: una sola a la vez).
 class CallInfo {
@@ -47,8 +48,16 @@ class SoftphoneController extends ChangeNotifier {
 
   /// Arranca el motor y, si hay cuenta guardada, se registra.
   Future<void> start() async {
+    final String caFile;
+    try {
+      caFile = await installCaBundle();
+    } catch (e) {
+      engineError = 'No se pudo preparar el bundle de certificados: $e';
+      notifyListeners();
+      return;
+    }
     _events = sip
-        .startEngine(logLevel: 4)
+        .startEngine(logLevel: 4, caFile: caFile)
         .listen(
           _onEvent,
           onError: (Object e) {
@@ -98,6 +107,7 @@ class SoftphoneController extends ChangeNotifier {
 
   Future<String?> dial(String destination) async {
     if (call != null && !call!.ended) return 'Ya hay una llamada en curso';
+    if (!await ensureMicrophonePermission()) return 'Se necesita permiso de micrófono para llamar';
     try {
       final id = await sip.makeCall(destination: destination);
       call = CallInfo(id: id, remote: destination, incoming: false);
@@ -108,7 +118,14 @@ class SoftphoneController extends ChangeNotifier {
     }
   }
 
-  Future<void> answer() => _onCall((c) => sip.answerCall(callId: c.id));
+  Future<void> answer() => _onCall((c) async {
+    if (!await ensureMicrophonePermission()) {
+      _log('ERROR sin permiso de micrófono: se rechaza la llamada');
+      await sip.rejectCall(callId: c.id);
+      return;
+    }
+    await sip.answerCall(callId: c.id);
+  });
   Future<void> reject() => _onCall((c) => sip.rejectCall(callId: c.id));
   Future<void> hangup() => _onCall((c) => sip.hangupCall(callId: c.id));
 

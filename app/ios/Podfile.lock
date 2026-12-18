@@ -1,0 +1,22 @@
+PODS:
+  - Flutter (1.0.0)
+  - softphone_ffi (0.0.1):
+    - Flutter
+
+DEPENDENCIES:
+  - Flutter (from `Flutter`)
+  - softphone_ffi (from `.symlinks/plugins/softphone_ffi/ios`)
+
+EXTERNAL SOURCES:
+  Flutter:
+    :path: Flutter
+  softphone_ffi:
+    :path: ".symlinks/plugins/softphone_ffi/ios"
+
+SPEC CHECKSUMS:
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  softphone_ffi: 7845350ad94dfd304b911d836a047aa7c4967a0e
+
+PODFILE CHECKSUM: d1920eb5ad16929213c1331b2acd8461c3d36d7d
+
+COCOAPODS: 1.17.0
