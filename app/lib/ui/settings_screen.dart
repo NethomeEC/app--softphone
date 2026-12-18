@@ -56,6 +56,7 @@ class SettingsScreen extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 560),
               child: ListView(
                 children: [
+                  _Section(l.settingsSectionAccount),
                   ListTile(
                     leading: const Icon(Icons.manage_accounts_outlined),
                     title: Text(l.settingsAccount),
@@ -74,6 +75,8 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     onTap: () => _open(context, CertificatesScreen(controller: controller)),
                   ),
+                  if (_isDesktop || controller.settings.backgroundSupported)
+                    _Section(l.settingsSectionCalls),
                   if (_isDesktop)
                     ListTile(
                       leading: const Icon(Icons.headset_mic_outlined),
@@ -88,7 +91,8 @@ class SettingsScreen extends StatelessWidget {
                       value: controller.settings.background,
                       onChanged: controller.setBackground,
                     ),
-                  if (controller.contacts.device.supported)
+                  if (controller.contacts.device.supported) ...[
+                    _Section(l.tabContacts),
                     ListenableBuilder(
                       listenable: controller.contacts,
                       builder: (context, _) => SwitchListTile(
@@ -104,6 +108,8 @@ class SettingsScreen extends StatelessWidget {
                         },
                       ),
                     ),
+                  ],
+                  _Section(l.settingsSectionGeneral),
                   ListTile(
                     leading: const Icon(Icons.language),
                     title: Text(l.settingsLanguage),
@@ -131,4 +137,21 @@ class SettingsScreen extends StatelessWidget {
       },
     );
   }
+}
+
+/// Encabezado de una sección de ajustes.
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    child: Text(
+      title,
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: Theme.of(context).colorScheme.primary),
+    ),
+  );
 }

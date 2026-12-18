@@ -12,6 +12,8 @@ import android.os.Build
 /** Canales y notificaciones: llamada entrante, llamada en curso y "disponible". */
 object CallNotifications {
     const val CHANNEL_INCOMING = "incoming_calls"
+    /** Llamada entrante con la app delante: sin aviso emergente (ya se ve en la app). */
+    const val CHANNEL_INCOMING_QUIET = "incoming_calls_quiet"
     const val CHANNEL_ONGOING = "ongoing_calls"
     const val CHANNEL_SERVICE = "background_service"
     const val ID_SERVICE = 1
@@ -25,6 +27,11 @@ object CallNotifications {
                 setSound(null, null) // el timbre lo pone Ringer
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(CHANNEL_INCOMING_QUIET, context.getString(R.string.channel_incoming),
+                NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
             },
             NotificationChannel(CHANNEL_ONGOING, context.getString(R.string.channel_ongoing),
                 NotificationManager.IMPORTANCE_LOW),
@@ -57,15 +64,18 @@ object CallNotifications {
         val open = activityIntent(context, MainActivity.ACTION_SHOW_CALL, callId, callId * 4)
         val answer = activityIntent(context, MainActivity.ACTION_ANSWER, callId, callId * 4 + 1)
         val decline = endIntent(context, callId, callId * 4 + 2)
-        val builder = Notification.Builder(context, CHANNEL_INCOMING)
+        val quiet = LibreVoiceApp.isInForeground
+        val builder = Notification.Builder(context, if (quiet) CHANNEL_INCOMING_QUIET else CHANNEL_INCOMING)
             .setSmallIcon(R.drawable.ic_stat_call)
             .setContentTitle(title)
             .setContentText(context.getString(R.string.incoming_call))
             .setCategory(Notification.CATEGORY_CALL)
             .setOngoing(true)
             .setContentIntent(open)
-            .setFullScreenIntent(open, true)
-        if (Build.VERSION.SDK_INT >= 31) {
+        if (!quiet) builder.setFullScreenIntent(open, true)
+        // CallStyle exige pantalla completa o servicio de llamada: con la app delante, acciones
+        // normales en la notificación silenciosa.
+        if (Build.VERSION.SDK_INT >= 31 && !quiet) {
             val person = Person.Builder().setName(title).setImportant(true).build()
             builder.setStyle(Notification.CallStyle.forIncomingCall(person, decline, answer))
         } else {

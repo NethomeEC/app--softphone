@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,15 +68,6 @@ class Contact {
       ],
       favorite: json['favorite'] == true,
     );
-  }
-
-  /// Iniciales para el avatar.
-  String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '#';
-    final first = parts.first.characters.first;
-    final last = parts.length > 1 ? parts.last.characters.first : '';
-    return (first + last).toUpperCase();
   }
 }
 
@@ -172,6 +162,7 @@ class ContactBook extends ChangeNotifier {
 
   static const _kDevice = 'contacts.device';
   static const _kDeviceFavorites = 'contacts.deviceFavorites';
+  static const _kDevicePromptDismissed = 'contacts.devicePromptDismissed';
 
   final ContactStore store;
   final DeviceContacts device;
@@ -182,6 +173,9 @@ class ContactBook extends ChangeNotifier {
 
   /// Mostrar los contactos del sistema (el usuario lo activó y dio permiso).
   bool deviceEnabled = false;
+
+  /// El usuario cerró la invitación a mostrar los contactos del sistema (sigue en Ajustes).
+  bool devicePromptDismissed = false;
 
   /// Todos, ordenados por nombre.
   List<Contact> get all => [..._local, ..._device]..sort(_byName);
@@ -198,6 +192,7 @@ class ContactBook extends ChangeNotifier {
     }
     final prefs = await SharedPreferences.getInstance();
     _deviceFavorites = (prefs.getStringList(_kDeviceFavorites) ?? const []).toSet();
+    devicePromptDismissed = prefs.getBool(_kDevicePromptDismissed) ?? false;
     deviceEnabled = (prefs.getBool(_kDevice) ?? false) && await device.hasPermission();
     notifyListeners();
     if (deviceEnabled) await reloadDevice();
@@ -219,6 +214,13 @@ class ContactBook extends ChangeNotifier {
       notifyListeners();
     }
     return true;
+  }
+
+  Future<void> dismissDevicePrompt() async {
+    devicePromptDismissed = true;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kDevicePromptDismissed, true);
   }
 
   Future<void> reloadDevice() async {

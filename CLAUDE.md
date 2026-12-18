@@ -54,7 +54,8 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
   macos/Release/               ExportOptions de la Mac App Store
 scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
                                test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py,
-                               release-macos-appstore.sh, build-linux.sh + package-linux.sh (.deb/.rpm)
+                               release-macos-appstore.sh, build-linux.sh + package-linux.sh (.deb/.rpm),
+                               generate-icons.py (icono de todas las plataformas; maestros SVG en app/branding/)
 .github/workflows/linux.yml    CI de Linux (x86_64 y arm64): build, paquetes y prueba de instalación; sólo artefactos
 third_party/                   (ignorado en git) src/ (fuentes), build/<destino>/ (OpenSSL + Opus + libre + baresip)
 ```
@@ -71,7 +72,7 @@ Objetivo: el máximo de dispositivos salvo TV, relojes y coches.
 | iOS / iPadOS | iPhone, iPad (universal, todas las orientaciones en iPad) | arm64; simulador arm64 + x86_64 | 15.0 | `audiounit` (VoiceProcessingIO: AEC del sistema) | ✅ compila |
 | Android | teléfonos, tablets, plegables, Chromebooks (touchscreen/telefonía no obligatorios) | arm64-v8a, armeabi-v7a, x86_64 (+x86 sólo para que compile) | API 28 (9.0) | `aaudio` (preset voz: AEC del sistema) | ✅ compila |
 | Windows | PC | x86_64, arm64 | 10 | `wasapi` | ⏳ requiere host Windows / CI |
-| Linux | PC | x86_64, arm64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | `pulse` (PulseAudio o PipeWire) | ⏳ scripts y CI listos, sin probar todavía |
+| Linux | PC | x86_64, arm64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | `pulse` (PulseAudio o PipeWire) | ✅ compila en CI; .deb/.rpm instalan y arrancan (sin probar llamadas) |
 
 Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`setInputPreset` (28+); `opensles` no pide el preset de voz y no tendría cancelación de eco.
 
@@ -99,9 +100,9 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 - Probar llamadas reales con audio en Android e iOS (altavoz, Bluetooth, eco) contra una PBX.
 - Android: pedir exención de optimización de batería (Doze) para el modo segundo plano; revisar en Play la justificación del servicio `specialUse`.
 - iOS: `NSMicrophoneUsageDescription` traducido (`InfoPlist.strings` por idioma: hay que añadirlos al proyecto de Xcode). CallKit no se permite en China: excluir ese país o desactivarlo allí.
-- Fichas de tienda, política de privacidad, capturas, **icono** (macOS y Linux siguen con el de Flutter: App Review lo rechaza).
+- Fichas de tienda, política de privacidad, capturas. El icono ya está (`scripts/generate-icons.py`; para Play: `app/branding/play-store-icon.png`).
 - Mac App Store: preparada (sandbox, `PrivacyInfo.xcprivacy`, permisos traducidos en `InfoPlist.strings`, categoría). Falta: registrar la app en App Store Connect, certificado "Mac Installer Distribution" y perfil (los crea `--allow-provisioning`), cuestionario de cifrado y luego `ITSAppUsesNonExemptEncryption`.
-- Linux: primera ejecución del workflow; correo público para el campo Maintainer de los paquetes.
+- Linux: probar llamadas reales con audio (PipeWire/PulseAudio); correo público para el campo Maintainer de los paquetes.
 
 **Después**
 - Push en iOS (pasarela RFC 8599 o servicio propio) para recibir con la app cerrada.
@@ -139,6 +140,7 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 
 - Rust: `cargo fmt`, `cargo clippy -- -D warnings`. `unsafe` sólo en `baresip-sys` y la capa mínima que lo envuelve, con comentario `// SAFETY:`.
 - Dart: `dart format --line-length 100`, `flutter analyze` sin warnings. Estado: `ChangeNotifier` + `ListenableBuilder` (sin paquetes de estado); toda llamada al motor pasa por `SoftphoneController`.
+- UI: colores y piezas comunes en `lib/ui/theme.dart` (tema desde el azul del icono con `DynamicSchemeVariant.fidelity`, `CallColors` para llamar/colgar con contraste ≥ 4:1, `CallActionButton` redondo, `InitialsAvatar`); filas de Recientes y Contactos con `PersonRow` (siempre con menú, columna derecha alineada). Nada de `Colors.green/red` sueltos. Desde 840 px de ancho: navegación lateral y marcador fijo a la derecha. La llamada va a pantalla completa (sin barra) y se cierra sola 2,5 s después de terminar. El estado del registro va en el título; el aviso grande sólo para errores.
 - Tests: lógica en Rust con tests unitarios; integración contra una PBX de pruebas, nunca producción.
 - Cada decisión de arquitectura relevante → ADR en `docs/adr/`.
 
@@ -165,6 +167,7 @@ cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -
 ./scripts/test-registration.sh
 ./scripts/test-transfer.sh                                          # transferencia ciega (404 y correcta)
 ./scripts/screenshots.sh emulator-5554|macos                        # capturas de todas las pantallas con datos de ejemplo
+./scripts/generate-icons.py                                         # regenera los iconos (rsvg-convert + Pillow)
 ./scripts/test-android-incoming.sh emulator-5554 [reject|answer]   # Telecom, notificación, altavoz
 #   iOS/macOS: flutter test integration_test/incoming_call_test.dart -d <id> --dart-define=FAKE_PBX_CA=<pem base64> ...
 #   (FAKE_PBX_TRANSFER=true prueba la transferencia; el registrar con --invite --bye-after 30)

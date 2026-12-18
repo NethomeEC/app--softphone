@@ -1077,6 +1077,30 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Editar'**
   String get edit;
+
+  /// No description provided for @actionHideKeypad.
+  ///
+  /// In es, this message translates to:
+  /// **'Ocultar teclado'**
+  String get actionHideKeypad;
+
+  /// No description provided for @settingsSectionAccount.
+  ///
+  /// In es, this message translates to:
+  /// **'Cuenta'**
+  String get settingsSectionAccount;
+
+  /// No description provided for @settingsSectionCalls.
+  ///
+  /// In es, this message translates to:
+  /// **'Llamadas'**
+  String get settingsSectionCalls;
+
+  /// No description provided for @settingsSectionGeneral.
+  ///
+  /// In es, this message translates to:
+  /// **'General'**
+  String get settingsSectionGeneral;
 }
 
 class _AppLocalizationsDelegate

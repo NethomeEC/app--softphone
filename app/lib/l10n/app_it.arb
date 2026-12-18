@@ -161,5 +161,9 @@
   "contactsDeviceDenied": "Nessuna autorizzazione a leggere i contatti. Attivala nelle impostazioni di sistema.",
   "contactPickNumber": "Chiama {name}",
   "save": "Salva",
-  "edit": "Modifica"
+  "edit": "Modifica",
+  "actionHideKeypad": "Nascondi tastierino",
+  "settingsSectionAccount": "Account",
+  "settingsSectionCalls": "Chiamate",
+  "settingsSectionGeneral": "Generale"
 }

@@ -161,5 +161,9 @@
   "contactsDeviceDenied": "No permission to read contacts. Enable it in system settings.",
   "contactPickNumber": "Call {name}",
   "save": "Save",
-  "edit": "Edit"
+  "edit": "Edit",
+  "actionHideKeypad": "Hide keypad",
+  "settingsSectionAccount": "Account",
+  "settingsSectionCalls": "Calls",
+  "settingsSectionGeneral": "General"
 }

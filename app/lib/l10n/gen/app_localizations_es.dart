@@ -550,4 +550,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get edit => 'Editar';
+
+  @override
+  String get actionHideKeypad => 'Ocultar teclado';
+
+  @override
+  String get settingsSectionAccount => 'Cuenta';
+
+  @override
+  String get settingsSectionCalls => 'Llamadas';
+
+  @override
+  String get settingsSectionGeneral => 'General';
 }

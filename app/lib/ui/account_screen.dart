@@ -260,13 +260,21 @@ class _AccountScreenState extends State<AccountScreen> {
                 const SizedBox(height: 16),
                 FilledButton(onPressed: _save, child: Text(l.saveAndConnect)),
                 if (hasAccount) ...[
+                  // Acción destructiva, separada y en color de error.
+                  const SizedBox(height: 32),
+                  const Divider(),
                   const SizedBox(height: 8),
-                  OutlinedButton(
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.logout),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                      side: BorderSide(color: Theme.of(context).colorScheme.error),
+                    ),
                     onPressed: () async {
                       await widget.controller.logout();
                       if (context.mounted) Navigator.of(context).pop();
                     },
-                    child: Text(l.logout),
+                    label: Text(l.logout),
                   ),
                 ],
               ],

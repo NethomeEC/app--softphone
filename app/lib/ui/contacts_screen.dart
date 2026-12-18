@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../core/contacts.dart';
 import '../l10n/gen/app_localizations.dart';
+import 'person_row.dart';
+import 'theme.dart';
 
 /// Pestaña de contactos: búsqueda, favoritos y todos. Tocar llama (o pide el número si hay
 /// varios).
@@ -43,7 +45,11 @@ class _ContactsTabState extends State<ContactsTab> {
         final query = _query.text;
         final results = book.search(query);
         final favorites = query.isEmpty ? book.favorites : const <Contact>[];
-        final showDeviceCard = book.device.supported && !book.deviceEnabled && query.isEmpty;
+        final showDeviceCard =
+            book.device.supported &&
+            !book.deviceEnabled &&
+            !book.devicePromptDismissed &&
+            query.isEmpty;
         return Scaffold(
           floatingActionButton: FloatingActionButton(
             heroTag: 'addContact',
@@ -58,6 +64,7 @@ class _ContactsTabState extends State<ContactsTab> {
                 child: SearchBar(
                   controller: _query,
                   hintText: l.contactsSearch,
+                  elevation: const WidgetStatePropertyAll(0),
                   leading: const Icon(Icons.search),
                   trailing: [
                     if (query.isNotEmpty)
@@ -66,18 +73,35 @@ class _ContactsTabState extends State<ContactsTab> {
                 ),
               ),
               if (showDeviceCard)
-                Card(
+                Card.outlined(
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: ListTile(
-                    leading: const Icon(Icons.contacts_outlined),
-                    title: Text(l.contactsDeviceTitle),
-                    subtitle: Text(l.contactsDeviceBody),
-                    trailing: FilledButton.tonal(
-                      onPressed: () => _enableDevice(context),
-                      child: Text(l.contactsDeviceAllow),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.contacts_outlined),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            l.contactsDeviceTitle,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _enableDevice(context),
+                          child: Text(l.contactsDeviceAllow),
+                        ),
+                        IconButton(
+                          tooltip: l.close,
+                          icon: const Icon(Icons.close),
+                          onPressed: book.dismissDevicePrompt,
+                        ),
+                      ],
                     ),
                   ),
                 ),
+              if (favorites.isNotEmpty)
+                _FavoritesRow(favorites: favorites, onCall: (n) => widget.onCall(n)),
               Expanded(
                 child: results.isEmpty
                     ? Center(
@@ -91,14 +115,7 @@ class _ContactsTabState extends State<ContactsTab> {
                       )
                     : ListView(
                         padding: const EdgeInsets.only(bottom: 88),
-                        children: [
-                          if (favorites.isNotEmpty) ...[
-                            _Header(l.contactsFavorites),
-                            for (final c in favorites) _tile(context, c),
-                            _Header(l.contactsAll),
-                          ],
-                          for (final c in results) _tile(context, c),
-                        ],
+                        children: [for (final c in results) _tile(context, c)],
                       ),
               ),
             ],
@@ -112,15 +129,54 @@ class _ContactsTabState extends State<ContactsTab> {
       ContactTile(contact: c, book: book, onCall: (n) => widget.onCall(n));
 }
 
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-  final String text;
+/// Favoritos en una fila horizontal: tocar uno llama.
+class _FavoritesRow extends StatelessWidget {
+  const _FavoritesRow({required this.favorites, required this.onCall});
+
+  final List<Contact> favorites;
+  final void Function(String number) onCall;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-  );
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Semantics(
+      label: l.contactsFavorites,
+      child: SizedBox(
+        height: 96,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          itemCount: favorites.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 4),
+          itemBuilder: (context, i) {
+            final c = favorites[i];
+            return InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () async {
+                final n = await pickNumber(context, c);
+                if (n != null) onCall(n);
+              },
+              child: SizedBox(
+                width: 76,
+                child: Column(
+                  children: [
+                    InitialsAvatar(name: c.name, radius: 26),
+                    const SizedBox(height: 6),
+                    Text(
+                      c.name.split(' ').first,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// Un contacto con su menú (favorito, editar, borrar).
@@ -141,39 +197,31 @@ class ContactTile extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final c = contact;
     final subtitle = [c.numbers.join(', '), if (!c.editable) l.contactFromDevice].join(' · ');
-    return ListTile(
-      leading: CircleAvatar(child: Text(c.initials)),
-      title: Row(
-        children: [
-          Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis)),
-          if (c.favorite)
-            const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.star, size: 16)),
-        ],
-      ),
+    return PersonRow(
+      avatarName: c.name,
+      title: c.name,
+      titleTrailing: c.favorite
+          ? Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Icon(Icons.star, size: 16, semanticLabel: l.contactsFavorites),
+            )
+          : null,
       subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      onTap: () => _call(context),
-      trailing: PopupMenuButton<String>(
-        onSelected: (action) async {
-          switch (action) {
-            case 'favorite':
-              await book.setFavorite(c, !c.favorite);
-            case 'edit':
-              if (context.mounted) await editContact(context, book, contact: c);
-            case 'delete':
-              if (context.mounted) await _confirmDelete(context);
-          }
-        },
-        itemBuilder: (context) => [
+      menu: [
+        PopupMenuItem(value: () => _call(context), child: Text(l.dialCall)),
+        PopupMenuItem(
+          value: () => book.setFavorite(c, !c.favorite),
+          child: Text(c.favorite ? l.contactFavoriteRemove : l.contactFavoriteAdd),
+        ),
+        if (c.editable) ...[
           PopupMenuItem(
-            value: 'favorite',
-            child: Text(c.favorite ? l.contactFavoriteRemove : l.contactFavoriteAdd),
+            value: () => editContact(context, book, contact: c),
+            child: Text(l.edit),
           ),
-          if (c.editable) ...[
-            PopupMenuItem(value: 'edit', child: Text(l.edit)),
-            PopupMenuItem(value: 'delete', child: Text(l.delete)),
-          ],
+          PopupMenuItem(value: () => _confirmDelete(context), child: Text(l.delete)),
         ],
-      ),
+      ],
+      onTap: () => _call(context),
     );
   }
 

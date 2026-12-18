@@ -549,4 +549,16 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get edit => 'Bearbeiten';
+
+  @override
+  String get actionHideKeypad => 'Tastatur ausblenden';
+
+  @override
+  String get settingsSectionAccount => 'Konto';
+
+  @override
+  String get settingsSectionCalls => 'Anrufe';
+
+  @override
+  String get settingsSectionGeneral => 'Allgemein';
 }

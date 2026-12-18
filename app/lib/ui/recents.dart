@@ -6,6 +6,7 @@ import '../core/contacts.dart';
 import '../core/softphone_controller.dart';
 import '../l10n/gen/app_localizations.dart';
 import 'contacts_screen.dart' show editContact;
+import 'person_row.dart';
 
 /// Historial local de llamadas. Tocar una entrada vuelve a llamar.
 class Recents extends StatelessWidget {
@@ -56,6 +57,7 @@ class Recents extends StatelessWidget {
             record: r,
             contact: book.lookup(r.number),
             onAddContact: () => editContact(context, book, number: r.number),
+            onDelete: () => controller.deleteHistoryEntry(r),
             when: formatWhen(r.startedAt, now, locale, l.yesterday),
             onCall: () => onCall(r.number),
           ),
@@ -70,6 +72,7 @@ class _RecordTile extends StatelessWidget {
     required this.record,
     required this.contact,
     required this.onAddContact,
+    required this.onDelete,
     required this.when,
     required this.onCall,
   });
@@ -79,6 +82,7 @@ class _RecordTile extends StatelessWidget {
   /// Contacto con este número, si lo hay (su nombre manda sobre el que envió la red).
   final Contact? contact;
   final VoidCallback onAddContact;
+  final VoidCallback onDelete;
   final String when;
   final VoidCallback onCall;
 
@@ -86,6 +90,7 @@ class _RecordTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final missed = record.result == CallResult.missed;
     final (icon, label) = switch ((record.direction, record.result)) {
       (_, CallResult.missed) => (Icons.call_missed, l.historyMissed),
@@ -102,31 +107,46 @@ class _RecordTile extends StatelessWidget {
       if (record.duration > Duration.zero) formatDuration(record.duration),
       if (hasName) record.number,
     ].join(' · ');
-    return ListTile(
-      leading: Icon(icon, color: missed ? scheme.error : null, semanticLabel: label),
-      title: Text(
-        hasName ? name : record.number,
-        style: missed ? TextStyle(color: scheme.error) : null,
-        overflow: TextOverflow.ellipsis,
+    final detailColor = missed ? scheme.error : scheme.onSurfaceVariant;
+    return PersonRow(
+      avatarName: hasName ? name : null,
+      title: hasName ? name : record.number,
+      titleColor: missed ? scheme.error : null,
+      subtitle: Row(
+        children: [
+          Icon(icon, size: 16, color: detailColor, semanticLabel: label),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              details,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodyMedium?.copyWith(color: detailColor),
+            ),
+          ),
+        ],
       ),
-      subtitle: Text(details),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (record.secure)
             Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: Icon(Icons.lock_outline, size: 16, semanticLabel: l.historyEncrypted),
+              child: Icon(
+                Icons.lock_outline,
+                size: 14,
+                color: scheme.onSurfaceVariant,
+                semanticLabel: l.historyEncrypted,
+              ),
             ),
-          Text(when),
-          if (contact == null)
-            IconButton(
-              tooltip: l.contactAddToContacts,
-              icon: const Icon(Icons.person_add_alt_outlined),
-              onPressed: onAddContact,
-            ),
+          Text(when, style: text.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
         ],
       ),
+      menu: [
+        PopupMenuItem(value: onCall, child: Text(l.dialCall)),
+        if (contact == null)
+          PopupMenuItem(value: onAddContact, child: Text(l.contactAddToContacts)),
+        PopupMenuItem(value: onDelete, child: Text(l.delete)),
+      ],
       onTap: onCall,
     );
   }

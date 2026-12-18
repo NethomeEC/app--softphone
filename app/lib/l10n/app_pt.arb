@@ -161,5 +161,9 @@
   "contactsDeviceDenied": "Sem permissão para ler os contatos. Ative-a nas configurações do sistema.",
   "contactPickNumber": "Ligar para {name}",
   "save": "Salvar",
-  "edit": "Editar"
+  "edit": "Editar",
+  "actionHideKeypad": "Ocultar teclado",
+  "settingsSectionAccount": "Conta",
+  "settingsSectionCalls": "Chamadas",
+  "settingsSectionGeneral": "Geral"
 }

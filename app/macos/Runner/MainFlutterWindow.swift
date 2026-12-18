@@ -7,9 +7,11 @@ class MainFlutterWindow: NSWindow {
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
     self.contentViewController = flutterViewController
-    self.setFrame(windowFrame, display: true)
+    // Ancho suficiente para los dos paneles (lista + marcador) y alto para el teclado completo.
+    self.setContentSize(NSSize(width: 960, height: 680))
+    self.contentMinSize = NSSize(width: 360, height: 520)
+    self.center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     callAlerts = IncomingCallAlerts(

@@ -548,4 +548,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get edit => 'Edit';
+
+  @override
+  String get actionHideKeypad => 'Hide keypad';
+
+  @override
+  String get settingsSectionAccount => 'Account';
+
+  @override
+  String get settingsSectionCalls => 'Calls';
+
+  @override
+  String get settingsSectionGeneral => 'General';
 }

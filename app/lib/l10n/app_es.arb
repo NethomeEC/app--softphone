@@ -269,5 +269,9 @@
     }
   },
   "save": "Guardar",
-  "edit": "Editar"
+  "edit": "Editar",
+  "actionHideKeypad": "Ocultar teclado",
+  "settingsSectionAccount": "Cuenta",
+  "settingsSectionCalls": "Llamadas",
+  "settingsSectionGeneral": "General"
 }

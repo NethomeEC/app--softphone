@@ -551,4 +551,16 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get edit => 'Modifier';
+
+  @override
+  String get actionHideKeypad => 'Masquer le clavier';
+
+  @override
+  String get settingsSectionAccount => 'Compte';
+
+  @override
+  String get settingsSectionCalls => 'Appels';
+
+  @override
+  String get settingsSectionGeneral => 'Général';
 }

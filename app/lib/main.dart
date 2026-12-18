@@ -5,6 +5,7 @@ import 'core/softphone_controller.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'src/rust/frb_generated.dart';
 import 'ui/home_screen.dart';
+import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,8 +19,6 @@ class SoftphoneApp extends StatelessWidget {
   const SoftphoneApp({super.key, required this.controller});
 
   final SoftphoneController controller;
-
-  static const _seed = Color(0xFF0B5FFF);
 
   @override
   Widget build(BuildContext context) {
@@ -36,12 +35,8 @@ class SoftphoneApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        theme: ThemeData(colorSchemeSeed: _seed, useMaterial3: true),
-        darkTheme: ThemeData(
-          colorSchemeSeed: _seed,
-          brightness: Brightness.dark,
-          useMaterial3: true,
-        ),
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
         home: HomeScreen(controller: controller),
       ),
     );

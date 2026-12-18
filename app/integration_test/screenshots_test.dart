@@ -31,7 +31,8 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _back(WidgetTester tester) async {
-  await tester.pageBack();
+  // pageBack() busca el botón de Cupertino en macOS/iOS; la app usa el de Material.
+  await tester.tap(find.byType(BackButton).last);
   await _until(tester, () => false, seconds: 1);
 }
 
@@ -157,11 +158,11 @@ void main() {
     await _until(tester, () => false, seconds: 4); // que el contador avance
     await _shot(tester, '09-en-curso');
 
-    await tester.tap(find.byIcon(Icons.dialpad));
+    await _tap(tester, find.byIcon(Icons.dialpad));
     await _shot(tester, '10-teclado-dtmf');
-    await tester.tap(find.byIcon(Icons.dialpad));
+    await _tap(tester, find.byIcon(Icons.keyboard_arrow_down));
 
-    await _tap(tester, find.byIcon(Icons.phone_forwarded));
+    await _tap(tester, find.byIcon(Icons.phone_forwarded_outlined));
     await tester.enterText(find.byType(TextField).last, '1003');
     await _shot(tester, '11-transferir');
     await tester.tap(
@@ -171,7 +172,11 @@ void main() {
 
     await controller.hangup();
     await _until(tester, () => controller.call?.ended ?? false, seconds: 10);
-    await _shot(tester, '12-fin');
+    debugPrint('LIBREVOICE-SHOT 12-fin'); // antes de que se cierre sola (2,5 s)
+    await _until(tester, () => false, seconds: 1);
+    // Vuelve sola a la pantalla principal.
+    await _until(tester, () => controller.call == null, seconds: 10);
+    expect(controller.call, isNull);
     await controller.logout();
   }, skip: _ca.isEmpty);
 }

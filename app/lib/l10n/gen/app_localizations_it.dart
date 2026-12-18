@@ -550,4 +550,16 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get edit => 'Modifica';
+
+  @override
+  String get actionHideKeypad => 'Nascondi tastierino';
+
+  @override
+  String get settingsSectionAccount => 'Account';
+
+  @override
+  String get settingsSectionCalls => 'Chiamate';
+
+  @override
+  String get settingsSectionGeneral => 'Generale';
 }

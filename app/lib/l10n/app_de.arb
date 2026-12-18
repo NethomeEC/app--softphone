@@ -161,5 +161,9 @@
   "contactsDeviceDenied": "Keine Berechtigung zum Lesen der Kontakte. Aktiviere sie in den Systemeinstellungen.",
   "contactPickNumber": "{name} anrufen",
   "save": "Speichern",
-  "edit": "Bearbeiten"
+  "edit": "Bearbeiten",
+  "actionHideKeypad": "Tastatur ausblenden",
+  "settingsSectionAccount": "Konto",
+  "settingsSectionCalls": "Anrufe",
+  "settingsSectionGeneral": "Allgemein"
 }
