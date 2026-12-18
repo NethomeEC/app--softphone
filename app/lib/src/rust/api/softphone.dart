@@ -9,9 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'softphone.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `account`, `convert`, `with_state`
+// These functions are ignored because they are not marked as `pub`: `convert`, `with_state`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Arranca el motor SIP y envía sus eventos a `sink`. Idempotente si ya está iniciado.
 Stream<SipEvent> startEngine({required int logLevel, String? caFile}) =>
@@ -20,17 +20,47 @@ Stream<SipEvent> startEngine({required int logLevel, String? caFile}) =>
 /// Cuelga todo y destruye el motor.
 Future<void> stopEngine() => RustLib.instance.api.crateApiSoftphoneStopEngine();
 
-/// Configura (o reemplaza) la cuenta y empieza a registrarla.
-Future<void> registerAccount({required SipAccount account}) =>
+/// Añade una cuenta y empieza a registrarla. Devuelve su id (cambia cada vez que se añade).
+Future<int> registerAccount({required SipAccount account}) =>
     RustLib.instance.api.crateApiSoftphoneRegisterAccount(account: account);
 
-/// Elimina la cuenta (des-registra).
-Future<void> removeAccount() => RustLib.instance.api.crateApiSoftphoneRemoveAccount();
+/// Añade certificados de CA (PEM) de confianza para TLS sin reiniciar el motor.
+Future<void> addTrustedCa({required String pem}) =>
+    RustLib.instance.api.crateApiSoftphoneAddTrustedCa(pem: pem);
 
-Future<void> refreshRegistration() => RustLib.instance.api.crateApiSoftphoneRefreshRegistration();
+/// Servidores DNS del sistema para SRV/NAPTR (Android). Direcciones IP.
+Future<void> setDnsServers({required List<String> servers}) =>
+    RustLib.instance.api.crateApiSoftphoneSetDnsServers(servers: servers);
 
-Future<int> makeCall({required String destination}) =>
-    RustLib.instance.api.crateApiSoftphoneMakeCall(destination: destination);
+/// La red cambió: recrea los transportes y vuelve a registrar.
+Future<void> networkChanged() => RustLib.instance.api.crateApiSoftphoneNetworkChanged();
+
+/// Timbre de llamada entrante (escritorio; en móvil suena el sistema).
+Future<void> ringStart() => RustLib.instance.api.crateApiSoftphoneRingStart();
+
+Future<void> ringStop() => RustLib.instance.api.crateApiSoftphoneRingStop();
+
+/// Quita la cuenta del motor (des-registra).
+Future<void> removeAccount({required int accountId}) =>
+    RustLib.instance.api.crateApiSoftphoneRemoveAccount(accountId: accountId);
+
+Future<void> refreshRegistration({required int accountId}) =>
+    RustLib.instance.api.crateApiSoftphoneRefreshRegistration(accountId: accountId);
+
+/// Llamada saliente por la cuenta `account_id`.
+Future<int> makeCall({required int accountId, required String destination}) =>
+    RustLib.instance.api.crateApiSoftphoneMakeCall(accountId: accountId, destination: destination);
+
+/// Transferencia ciega de la llamada a `destination` (extensión, número o URI SIP).
+Future<void> transferCall({
+  required int accountId,
+  required int callId,
+  required String destination,
+}) => RustLib.instance.api.crateApiSoftphoneTransferCall(
+  accountId: accountId,
+  callId: callId,
+  destination: destination,
+);
 
 Future<void> answerCall({required int callId}) =>
     RustLib.instance.api.crateApiSoftphoneAnswerCall(callId: callId);
@@ -90,27 +120,51 @@ enum MediaStatus { none, active, localHold, remoteHold, error }
 enum RegState { registered, unregistered, failed }
 
 class SipAccount {
+  /// Dominio o servidor SIP.
   final String host;
+
+  /// 0 = automático (puerto del transporte o DNS SRV).
   final int port;
+  final SipTransport transport;
   final String extension_;
+
+  /// Usuario de autenticación si es distinto de la extensión.
+  final String? authUser;
   final String password;
   final String? displayName;
+
+  /// `host[:puerto]`.
+  final String? outboundProxy;
+  final SrtpPolicy srtp;
+
+  /// `host[:puerto]`.
+  final String? stunServer;
 
   const SipAccount({
     required this.host,
     required this.port,
+    required this.transport,
     required this.extension_,
+    this.authUser,
     required this.password,
     this.displayName,
+    this.outboundProxy,
+    required this.srtp,
+    this.stunServer,
   });
 
   @override
   int get hashCode =>
       host.hashCode ^
       port.hashCode ^
+      transport.hashCode ^
       extension_.hashCode ^
+      authUser.hashCode ^
       password.hashCode ^
-      displayName.hashCode;
+      displayName.hashCode ^
+      outboundProxy.hashCode ^
+      srtp.hashCode ^
+      stunServer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -119,9 +173,14 @@ class SipAccount {
           runtimeType == other.runtimeType &&
           host == other.host &&
           port == other.port &&
+          transport == other.transport &&
           extension_ == other.extension_ &&
+          authUser == other.authUser &&
           password == other.password &&
-          displayName == other.displayName;
+          displayName == other.displayName &&
+          outboundProxy == other.outboundProxy &&
+          srtp == other.srtp &&
+          stunServer == other.stunServer;
 }
 
 @freezed
@@ -129,12 +188,17 @@ sealed class SipEvent with _$SipEvent {
   const SipEvent._();
 
   const factory SipEvent.registration({
+    required int accountId,
     required RegState state,
     required int code,
     required String reason,
   }) = SipEvent_Registration;
-  const factory SipEvent.incomingCall({required int callId, required String remote}) =
-      SipEvent_IncomingCall;
+  const factory SipEvent.incomingCall({
+    required int accountId,
+    required int callId,
+    required String remote,
+    required String remoteName,
+  }) = SipEvent_IncomingCall;
   const factory SipEvent.callState({
     required int callId,
     required CallStatus state,
@@ -152,4 +216,16 @@ sealed class SipEvent with _$SipEvent {
     String? tlsError,
   }) = SipEvent_Transport;
   const factory SipEvent.log({required int level, required String message}) = SipEvent_Log;
+
+  /// La transferencia no se completó; la llamada sigue activa.
+  const factory SipEvent.transferFailed({
+    required int callId,
+    required int code,
+    required String reason,
+  }) = SipEvent_TransferFailed;
 }
+
+enum SipTransport { udp, tcp, tls }
+
+/// Cifrado del audio (SRTP/SDES).
+enum SrtpPolicy { disabled, optional, mandatory }

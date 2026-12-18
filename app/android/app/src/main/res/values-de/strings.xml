@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_incoming">Eingehende Anrufe</string>
+    <string name="channel_ongoing">Laufende Anrufe</string>
+    <string name="channel_service">Für Anrufe erreichbar</string>
+    <string name="incoming_call">Eingehender Anruf</string>
+    <string name="ongoing_call">Anruf läuft</string>
+    <string name="answer">Annehmen</string>
+    <string name="decline">Ablehnen</string>
+    <string name="hang_up">Auflegen</string>
+    <string name="service_available">Für eingehende Anrufe erreichbar</string>
+</resources>

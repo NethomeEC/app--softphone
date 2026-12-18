@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1190836896;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1095150026;
 
 // Section: executor
 
@@ -47,6 +47,41 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__softphone__add_trusted_ca_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "add_trusted_ca",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_pem = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::softphone::add_trusted_ca(api_pem)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__softphone__answer_call_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -207,12 +242,48 @@ fn wire__crate__api__softphone__make_call_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             let api_destination = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::softphone::make_call(api_destination)?;
+                        let output_ok =
+                            crate::api::softphone::make_call(api_account_id, api_destination)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__softphone__network_changed_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "network_changed",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::softphone::network_changed()?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -242,11 +313,13 @@ fn wire__crate__api__softphone__refresh_registration_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::softphone::refresh_registration()?;
+                        let output_ok =
+                            crate::api::softphone::refresh_registration(api_account_id)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -346,11 +419,80 @@ fn wire__crate__api__softphone__remove_account_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::softphone::remove_account()?;
+                        let output_ok = crate::api::softphone::remove_account(api_account_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__softphone__ring_start_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ring_start",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::softphone::ring_start()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__softphone__ring_stop_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ring_stop",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::softphone::ring_stop()?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -424,6 +566,41 @@ fn wire__crate__api__softphone__set_audio_devices_impl(
                     (move || {
                         let output_ok =
                             crate::api::softphone::set_audio_devices(api_capture, api_playback)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__softphone__set_dns_servers_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_dns_servers",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_servers = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::softphone::set_dns_servers(api_servers)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -581,6 +758,47 @@ fn wire__crate__api__softphone__stop_engine_impl(
         },
     )
 }
+fn wire__crate__api__softphone__transfer_call_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "transfer_call",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_account_id = <i32>::sse_decode(&mut deserializer);
+            let api_call_id = <i32>::sse_decode(&mut deserializer);
+            let api_destination = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::softphone::transfer_call(
+                            api_account_id,
+                            api_call_id,
+                            api_destination,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 
 // Section: dart2rust
 
@@ -656,6 +874,18 @@ impl SseDecode for i32 {
     }
 }
 
+impl SseDecode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::softphone::AudioDeviceInfo> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -726,15 +956,25 @@ impl SseDecode for crate::api::softphone::SipAccount {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
+        let mut var_transport = <crate::api::softphone::SipTransport>::sse_decode(deserializer);
         let mut var_extension_ = <String>::sse_decode(deserializer);
+        let mut var_authUser = <Option<String>>::sse_decode(deserializer);
         let mut var_password = <String>::sse_decode(deserializer);
         let mut var_displayName = <Option<String>>::sse_decode(deserializer);
+        let mut var_outboundProxy = <Option<String>>::sse_decode(deserializer);
+        let mut var_srtp = <crate::api::softphone::SrtpPolicy>::sse_decode(deserializer);
+        let mut var_stunServer = <Option<String>>::sse_decode(deserializer);
         return crate::api::softphone::SipAccount {
             host: var_host,
             port: var_port,
+            transport: var_transport,
             extension: var_extension_,
+            auth_user: var_authUser,
             password: var_password,
             display_name: var_displayName,
+            outbound_proxy: var_outboundProxy,
+            srtp: var_srtp,
+            stun_server: var_stunServer,
         };
     }
 }
@@ -745,21 +985,27 @@ impl SseDecode for crate::api::softphone::SipEvent {
         let mut tag_ = <i32>::sse_decode(deserializer);
         match tag_ {
             0 => {
+                let mut var_accountId = <i32>::sse_decode(deserializer);
                 let mut var_state = <crate::api::softphone::RegState>::sse_decode(deserializer);
                 let mut var_code = <u16>::sse_decode(deserializer);
                 let mut var_reason = <String>::sse_decode(deserializer);
                 return crate::api::softphone::SipEvent::Registration {
+                    account_id: var_accountId,
                     state: var_state,
                     code: var_code,
                     reason: var_reason,
                 };
             }
             1 => {
+                let mut var_accountId = <i32>::sse_decode(deserializer);
                 let mut var_callId = <i32>::sse_decode(deserializer);
                 let mut var_remote = <String>::sse_decode(deserializer);
+                let mut var_remoteName = <String>::sse_decode(deserializer);
                 return crate::api::softphone::SipEvent::IncomingCall {
+                    account_id: var_accountId,
                     call_id: var_callId,
                     remote: var_remote,
+                    remote_name: var_remoteName,
                 };
             }
             2 => {
@@ -802,10 +1048,46 @@ impl SseDecode for crate::api::softphone::SipEvent {
                     message: var_message,
                 };
             }
+            6 => {
+                let mut var_callId = <i32>::sse_decode(deserializer);
+                let mut var_code = <u16>::sse_decode(deserializer);
+                let mut var_reason = <String>::sse_decode(deserializer);
+                return crate::api::softphone::SipEvent::TransferFailed {
+                    call_id: var_callId,
+                    code: var_code,
+                    reason: var_reason,
+                };
+            }
             _ => {
                 unimplemented!("");
             }
         }
+    }
+}
+
+impl SseDecode for crate::api::softphone::SipTransport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::softphone::SipTransport::Udp,
+            1 => crate::api::softphone::SipTransport::Tcp,
+            2 => crate::api::softphone::SipTransport::Tls,
+            _ => unreachable!("Invalid variant for SipTransport: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::softphone::SrtpPolicy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::softphone::SrtpPolicy::Disabled,
+            1 => crate::api::softphone::SrtpPolicy::Optional,
+            2 => crate::api::softphone::SrtpPolicy::Mandatory,
+            _ => unreachable!("Invalid variant for SrtpPolicy: {}", inner),
+        };
     }
 }
 
@@ -844,28 +1126,34 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__softphone__answer_call_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__softphone__audio_devices_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__softphone__hangup_call_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__softphone__init_app_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__softphone__make_call_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__softphone__refresh_registration_impl(
+        1 => wire__crate__api__softphone__add_trusted_ca_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__softphone__answer_call_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__softphone__audio_devices_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__softphone__hangup_call_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__softphone__init_app_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__softphone__make_call_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__softphone__network_changed_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__softphone__refresh_registration_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        7 => wire__crate__api__softphone__register_account_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__softphone__reject_call_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__softphone__remove_account_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__softphone__send_dtmf_impl(port, ptr, rust_vec_len, data_len),
-        11 => {
+        9 => wire__crate__api__softphone__register_account_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__softphone__reject_call_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__softphone__remove_account_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__softphone__ring_start_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__softphone__ring_stop_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__softphone__send_dtmf_impl(port, ptr, rust_vec_len, data_len),
+        15 => {
             wire__crate__api__softphone__set_audio_devices_impl(port, ptr, rust_vec_len, data_len)
         }
-        12 => wire__crate__api__softphone__set_hold_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__softphone__set_mute_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__softphone__start_engine_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__softphone__stop_engine_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__softphone__set_dns_servers_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__softphone__set_hold_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__softphone__set_mute_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__softphone__start_engine_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__softphone__stop_engine_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__softphone__transfer_call_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -984,9 +1272,14 @@ impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipAccount {
         [
             self.host.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
+            self.transport.into_into_dart().into_dart(),
             self.extension.into_into_dart().into_dart(),
+            self.auth_user.into_into_dart().into_dart(),
             self.password.into_into_dart().into_dart(),
             self.display_name.into_into_dart().into_dart(),
+            self.outbound_proxy.into_into_dart().into_dart(),
+            self.srtp.into_into_dart().into_dart(),
+            self.stun_server.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1007,20 +1300,29 @@ impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
             crate::api::softphone::SipEvent::Registration {
+                account_id,
                 state,
                 code,
                 reason,
             } => [
                 0.into_dart(),
+                account_id.into_into_dart().into_dart(),
                 state.into_into_dart().into_dart(),
                 code.into_into_dart().into_dart(),
                 reason.into_into_dart().into_dart(),
             ]
             .into_dart(),
-            crate::api::softphone::SipEvent::IncomingCall { call_id, remote } => [
+            crate::api::softphone::SipEvent::IncomingCall {
+                account_id,
+                call_id,
+                remote,
+                remote_name,
+            } => [
                 1.into_dart(),
+                account_id.into_into_dart().into_dart(),
                 call_id.into_into_dart().into_dart(),
                 remote.into_into_dart().into_dart(),
+                remote_name.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::softphone::SipEvent::CallState {
@@ -1064,6 +1366,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipEvent {
                 message.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::softphone::SipEvent::TransferFailed {
+                call_id,
+                code,
+                reason,
+            } => [
+                6.into_dart(),
+                call_id.into_into_dart().into_dart(),
+                code.into_into_dart().into_dart(),
+                reason.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             _ => {
                 unimplemented!("");
             }
@@ -1078,6 +1391,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::softphone::SipEvent>
     for crate::api::softphone::SipEvent
 {
     fn into_into_dart(self) -> crate::api::softphone::SipEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipTransport {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Udp => 0.into_dart(),
+            Self::Tcp => 1.into_dart(),
+            Self::Tls => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::softphone::SipTransport
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::softphone::SipTransport>
+    for crate::api::softphone::SipTransport
+{
+    fn into_into_dart(self) -> crate::api::softphone::SipTransport {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::softphone::SrtpPolicy {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disabled => 0.into_dart(),
+            Self::Optional => 1.into_dart(),
+            Self::Mandatory => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::softphone::SrtpPolicy
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::softphone::SrtpPolicy>
+    for crate::api::softphone::SrtpPolicy
+{
+    fn into_into_dart(self) -> crate::api::softphone::SrtpPolicy {
         self
     }
 }
@@ -1146,6 +1503,16 @@ impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <String>::sse_encode(item, serializer);
+        }
     }
 }
 
@@ -1220,9 +1587,14 @@ impl SseEncode for crate::api::softphone::SipAccount {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.host, serializer);
         <u16>::sse_encode(self.port, serializer);
+        <crate::api::softphone::SipTransport>::sse_encode(self.transport, serializer);
         <String>::sse_encode(self.extension, serializer);
+        <Option<String>>::sse_encode(self.auth_user, serializer);
         <String>::sse_encode(self.password, serializer);
         <Option<String>>::sse_encode(self.display_name, serializer);
+        <Option<String>>::sse_encode(self.outbound_proxy, serializer);
+        <crate::api::softphone::SrtpPolicy>::sse_encode(self.srtp, serializer);
+        <Option<String>>::sse_encode(self.stun_server, serializer);
     }
 }
 
@@ -1231,19 +1603,28 @@ impl SseEncode for crate::api::softphone::SipEvent {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         match self {
             crate::api::softphone::SipEvent::Registration {
+                account_id,
                 state,
                 code,
                 reason,
             } => {
                 <i32>::sse_encode(0, serializer);
+                <i32>::sse_encode(account_id, serializer);
                 <crate::api::softphone::RegState>::sse_encode(state, serializer);
                 <u16>::sse_encode(code, serializer);
                 <String>::sse_encode(reason, serializer);
             }
-            crate::api::softphone::SipEvent::IncomingCall { call_id, remote } => {
+            crate::api::softphone::SipEvent::IncomingCall {
+                account_id,
+                call_id,
+                remote,
+                remote_name,
+            } => {
                 <i32>::sse_encode(1, serializer);
+                <i32>::sse_encode(account_id, serializer);
                 <i32>::sse_encode(call_id, serializer);
                 <String>::sse_encode(remote, serializer);
+                <String>::sse_encode(remote_name, serializer);
             }
             crate::api::softphone::SipEvent::CallState {
                 call_id,
@@ -1282,10 +1663,54 @@ impl SseEncode for crate::api::softphone::SipEvent {
                 <u8>::sse_encode(level, serializer);
                 <String>::sse_encode(message, serializer);
             }
+            crate::api::softphone::SipEvent::TransferFailed {
+                call_id,
+                code,
+                reason,
+            } => {
+                <i32>::sse_encode(6, serializer);
+                <i32>::sse_encode(call_id, serializer);
+                <u16>::sse_encode(code, serializer);
+                <String>::sse_encode(reason, serializer);
+            }
             _ => {
                 unimplemented!("");
             }
         }
+    }
+}
+
+impl SseEncode for crate::api::softphone::SipTransport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::softphone::SipTransport::Udp => 0,
+                crate::api::softphone::SipTransport::Tcp => 1,
+                crate::api::softphone::SipTransport::Tls => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::softphone::SrtpPolicy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::softphone::SrtpPolicy::Disabled => 0,
+                crate::api::softphone::SrtpPolicy::Optional => 1,
+                crate::api::softphone::SrtpPolicy::Mandatory => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

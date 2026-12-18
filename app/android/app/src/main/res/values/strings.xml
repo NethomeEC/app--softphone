@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">LibreVoice</string>
+    <string name="channel_incoming">Incoming calls</string>
+    <string name="channel_ongoing">Ongoing calls</string>
+    <string name="channel_service">Available for calls</string>
+    <string name="incoming_call">Incoming call</string>
+    <string name="ongoing_call">Call in progress</string>
+    <string name="answer">Answer</string>
+    <string name="decline">Decline</string>
+    <string name="hang_up">Hang up</string>
+    <string name="service_available">Available to receive calls</string>
+</resources>

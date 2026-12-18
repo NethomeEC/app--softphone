@@ -1,0 +1,8 @@
+// Copia este archivo como Signing.local.xcconfig (ignorado por git) y pon tu equipo.
+// Con un certificado "Apple Development" del equipo, la firma de la app de desarrollo es estable
+// y el llavero recuerda el permiso ("Permitir siempre") entre compilaciones.
+//   security find-identity -v -p codesigning   # lista los certificados disponibles
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = TU_TEAM_ID
+PROVISIONING_PROFILE_SPECIFIER =

@@ -5,9 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "ec.nethome.nethome_softphone"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    namespace = "ec.nethome.librevoice"
+    // permission_handler_android exige compilar contra API 37.
+    compileSdk = 37
+    // Misma versión de NDK con la que scripts/build-deps-android.sh compila baresip.
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -16,10 +18,11 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "ec.nethome.nethome_softphone"
+        applicationId = "ec.nethome.librevoice"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Android 9 (API 28): el módulo aaudio de baresip usa el preset de voz (cancelación de eco).
+        minSdk = 28
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

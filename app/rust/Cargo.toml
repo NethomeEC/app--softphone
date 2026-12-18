@@ -3,7 +3,7 @@ name = "softphone_ffi"
 description = "API del softphone expuesta a Flutter (flutter_rust_bridge)"
 version = "0.1.0"
 edition = "2021"
-license = "GPL-2.0-or-later"
+license = "MPL-2.0"
 publish = false
 
 [lib]

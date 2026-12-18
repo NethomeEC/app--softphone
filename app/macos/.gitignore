@@ -5,3 +5,6 @@
 # Xcode-related
 **/dgph
 **/xcuserdata/
+
+# Firma local de macOS (equipo del desarrollador)
+Runner/Configs/Signing.local.xcconfig

@@ -1,0 +1,11 @@
+[package]
+name = "baresip-sys"
+description = "FFI mínimo (shim C) sobre baresip/libre"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "baresip"
+
+[build-dependencies]
+cc = "1"

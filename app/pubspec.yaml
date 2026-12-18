@@ -1,5 +1,5 @@
-name: nethome_softphone
-description: "A new Flutter project."
+name: librevoice
+description: "LibreVoice: softphone SIP libre, sin publicidad y sin rastreo."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -40,6 +40,14 @@ dependencies:
     path: rust_builder
   flutter_rust_bridge: 2.13.0
   freezed_annotation: ^3.1.0
+  path_provider: ^2.1.7
+  permission_handler: ^13.1.1
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  file_picker: ^13.6.3
+  crypto: ^3.0.8
+  flutter_contacts: ^2.6.4
 
 dev_dependencies:
   flutter_test:
@@ -61,11 +69,18 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  generate: true
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    # Bundle de CAs de Mozilla (vía Homebrew ca-certificates) para verificar TLS en todas las plataformas.
+    - assets/certs/cacert.pem
+    # Avisos de licencia de baresip, libre, OpenSSL, Opus y crates de Rust (scripts/third-party-licenses.py).
+    - assets/licenses/third_party.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

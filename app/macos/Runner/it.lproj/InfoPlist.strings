@@ -1,0 +1,3 @@
+/* Permisos de macOS (traducción de Info.plist). */
+"NSMicrophoneUsageDescription" = "Il microfono viene usato per le chiamate.";
+"NSContactsUsageDescription" = "I contatti vengono mostrati per chiamarli e dare un nome alle chiamate. Vengono letti solo su questo dispositivo.";

@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/softphone_controller.dart';
+import '../l10n/gen/app_localizations.dart';
 
-/// Logs de pjsip (ya redactados en Rust) para diagnóstico.
+/// Logs del motor SIP (ya redactados en Rust) para diagnóstico.
 class LogsScreen extends StatefulWidget {
   const LogsScreen({super.key, required this.controller});
 
@@ -32,25 +33,31 @@ class _LogsScreenState extends State<LogsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final logs = widget.controller.logs;
+    final l = AppLocalizations.of(context);
+    final text = widget.controller.logs.join('\n');
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Logs SIP'),
+        title: Text(l.logsTitle),
         actions: [
-          IconButton(
-            tooltip: 'Copiar',
+          TextButton.icon(
             icon: const Icon(Icons.copy),
-            onPressed: () => Clipboard.setData(ClipboardData(text: logs.join('\n'))),
+            label: Text(l.logsCopyAll),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.logsCopied)));
+              }
+            },
           ),
         ],
       ),
-      body: ListView.builder(
+      // Un único bloque de texto: se puede seleccionar cualquier rango, no sólo una línea.
+      body: SingleChildScrollView(
         reverse: true,
         padding: const EdgeInsets.all(8),
-        itemCount: logs.length,
-        itemBuilder: (_, i) => SelectableText(
-          logs[logs.length - 1 - i],
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        child: SelectableText(
+          text,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.4),
         ),
       ),
     );

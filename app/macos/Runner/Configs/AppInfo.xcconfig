@@ -5,10 +5,15 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = nethome_softphone
+PRODUCT_NAME = LibreVoice
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = ec.nethome.nethomeSoftphone
+PRODUCT_BUNDLE_IDENTIFIER = ec.nethome.librevoice
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 ec.nethome. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Telecomunicaciones Nethome Cía. Ltda. MPL-2.0.
+
+// Firma local opcional (no está en git): con un certificado de equipo la firma no cambia entre
+// compilaciones y el llavero de macOS deja de pedir permiso en cada arranque.
+// Ver Signing.local.xcconfig.example. Sin ese archivo se firma "ad hoc" (Sign to Run Locally).
+#include? "Signing.local.xcconfig"

@@ -4,195 +4,232 @@ Guía para Claude Code (y para quien trabaje en el repo). Mantener actualizado c
 
 ## Proyecto
 
-Softphone SIP de **Nethome (ISP)**, multiplataforma (**Linux, macOS, Windows, Android, iOS**), open source.
+**LibreVoice**: softphone SIP **genérico, libre, sin publicidad y sin rastreo** para **Android, iOS/iPadOS, macOS, Windows y Linux**, publicado por **Nethome** en App Store y Google Play. Licencia **MPL-2.0**.
 
-- Objetivo: el usuario **no** introduce extensión ni secret: inicia sesión con **Google** y el **NMS de Nethome** decide a qué extensiones de **FreePBX** tiene acceso y entrega la configuración SIP a la app. **Sign in with Apple sólo en iOS/macOS**, porque la App Store lo exige si se ofrece login con Google (guideline 4.8); en Android/Windows/Linux sólo Google.
-- **Versión actual (v1)**: cliente SIP simple con host, extensión y secret introducidos a mano. El login con Google/Apple + NMS llega cuando v1 funcione.
-- Señalización: **sólo SIP sobre TLS** (5061). No se soporta UDP ni TCP sin cifrar.
-- Media: **SRTP obligatorio** (SDES, `media_encryption=sdes` en FreePBX). Llamadas sin SRTP se rechazan.
-- Llamadas entrantes con la app en segundo plano o cerrada: **notificaciones push** (VoIP push en iOS, FCM high-priority en Android).
-- Referencia funcional: **Linphone** (qué hace y cómo lo presenta), no su código.
-- Idioma: código, identificadores y commits en inglés; documentación y UI en español (con i18n desde el inicio).
+- Cliente SIP estándar: el usuario configura su cuenta (servidor, usuario, contraseña…) y funciona con cualquier PBX o proveedor (FreePBX/Asterisk, 3CX, proveedores VoIP).
+- **Sin integración con la plataforma de Nethome.** El login con Google, el NMS, Chatwoot y las llamadas de WhatsApp van en **otra app** para el personal de Nethome (repo aparte). Ese material no va en este repo (que es público): se sacó del historial en 2026-12-18. La numeración de ADR sigue desde 0002.
+- Sin servicios propios: la app sólo habla con el servidor SIP que configura el usuario (y STUN si lo indica). Nada de analíticas, anuncios ni cuentas.
+- Referencia funcional: **Linphone** y clientes como Zoiper/Groundwire (qué hacen y cómo lo presentan), no su código.
+- Idioma: código, identificadores y commits en inglés; documentación en español. UI traducida a **es, en, pt (Brasil), fr, de, it** (`app/lib/l10n/*.arb`, plantilla `app_es.arb`); el usuario puede forzar el idioma en Ajustes.
+- Identificadores: bundle id / applicationId **`ec.nethome.librevoice`** (no cambiar una vez publicado). Paquete Dart `librevoice`.
 
-## Arquitectura general
-
-```
-                ┌──────────── Google / Apple (OIDC) ────────────┐
-                │ id_token                                       │ JWKS
-                ▼                                                ▼
-┌─────────────────────┐  HTTPS (API de aprovisionamiento)  ┌──────────────────────────┐
-│ App (Flutter+Rust)  │ ─────────────────────────────────▶ │ NMS Nethome              │
-│                     │ ◀─ sesión, cuentas SIP, config ─── │ identidad, permisos      │
-└─────────┬───────────┘                                    │ usuario→extensión,       │
-          │ SIP/TLS + SRTP                                 │ dispositivos, auditoría, │
-          ▼                                                │ servicio de push         │
-┌─────────────────────┐   SIP (trunk / uac_reg)  ┌─────────┴────────────┐
-│ SIP edge proxy      │ ───────────────────────▶ │ FreePBX (Asterisk)   │
-│ (Kamailio, fase 2)  │ ◀─────────────────────── │ chan_pjsip           │
-└─────────────────────┘                          └──────────────────────┘
-          ▲  push (APNs / FCM) para despertar la app ante un INVITE
-```
-
-### Autenticación y aprovisionamiento (NMS)
-
-1. La app obtiene un **`id_token` OIDC**:
-   - Google en todas las plataformas: iOS/macOS con Google Sign-In, Android con Credential Manager, Windows/Linux con navegador del sistema (**Authorization Code + PKCE**, redirect loopback).
-   - Apple sólo en iOS/macOS (Sign in with Apple nativo), por requisito de la App Store.
-2. La app envía `id_token` + datos del dispositivo al NMS. El NMS **valida** firma (JWKS), `iss`, `aud` (nuestros client IDs), `exp`, `nonce` y `email_verified`.
-3. El NMS identifica al usuario por **(proveedor, `sub`)**, no sólo por email: Apple puede entregar un email de relay (`privaterelay.appleid.com`) y sólo lo envía en el primer login. El vínculo email→usuario se hace al primer acceso (invitación desde el NMS).
-4. El NMS registra el **dispositivo** (id, plataforma, versión, token push) y devuelve:
-   - sesión propia: access token corto + refresh token (guardado en Keychain/Keystore/almacén seguro del SO);
-   - lista de **cuentas SIP** autorizadas: host, puerto, usuario/extensión, credencial, `expires_at`, CA o pin del certificado, codecs, opciones.
-5. La app **re-consulta** al NMS al arrancar, al refrescar la sesión y ante un push de "config cambiada". Si el NMS revoca el acceso, la app borra credenciales y des-registra.
-6. **Auditoría** en el NMS: logins, aprovisionamientos, dispositivos, revocaciones; correlación con CDR de FreePBX por extensión + dispositivo.
-
-**Contrato clave**: para la app, la credencial SIP es **opaca y con caducidad**. Puede ser el secret real de la extensión (MVP) o una credencial efímera del proxy (fase 2) sin cambiar el código de la app.
-
-### Credenciales SIP: MVP vs. objetivo
-
-- **MVP**: el NMS entrega el secret de la extensión por HTTPS; la app lo guarda sólo en el almacén seguro. Revocar un dispositivo implica que el NMS **rote el secret** en FreePBX y re-aprovisione al resto de dispositivos.
-- **Objetivo (fase 2)**: un **proxy SIP de borde (Kamailio)** delante de FreePBX. La app recibe credenciales **efímeras** (HMAC con caducidad, emitidas por el NMS) y el secret real **nunca sale del servidor**. Revocación inmediata y por dispositivo, auditoría de registros SIP y punto natural para el push.
-
-### Push para llamadas entrantes
-
-- Asterisk/FreePBX no envía push. El componente que recibe el INVITE (proxy de fase 2; en MVP un hook de dialplan en FreePBX que llama al NMS) pide al **servicio de push del NMS** que despierte los dispositivos, espera el re-REGISTER y entrega la llamada. Formato de Contact con parámetros **RFC 8599** (`pn-provider`, `pn-prm`, `pn-param`).
-- iOS: **PushKit VoIP** + **CallKit**. Cada VoIP push **debe** reportar una llamada a CallKit inmediatamente o iOS deja de entregar pushes a la app.
-- Android: FCM alta prioridad + **ConnectionService/Telecom** + notificación full-screen.
-- Desktop: no usa push; mantiene registro SIP persistente.
-
-## Stack de la app
+## Stack
 
 | Capa | Tecnología | Por qué |
 |---|---|---|
 | UI (una sola app para las 5 plataformas) | **Flutter** (Dart) | Un único código de UI para desktop y móvil. |
-| Núcleo de lógica | **Rust** (`core/`) | Estados de cuentas/llamadas, cliente del NMS, configuración, historial, eventos. Testeable sin UI. |
-| Motor SIP/media | **pjproject (PJSIP + PJSUA C API)** enlazado desde Rust | Mismo stack que Asterisk/FreePBX; TLS, SRTP, Opus, AEC y audio nativo en las 5 plataformas. |
-| Puente Dart ↔ Rust | **flutter_rust_bridge** | API async + `Stream` de eventos generados. |
-| Glue nativo | Swift (iOS/macOS), Kotlin (Android) | Login nativo Google/Apple, CallKit/PushKit, ConnectionService, FCM, permisos. |
+| Núcleo | **Rust** (`core/`) | Estados de cuentas/llamadas, validación de entradas, eventos. Testeable sin UI. |
+| Motor SIP/media | **baresip + libre 4.14** (C, BSD-3) enlazados estáticamente | Licencia compatible con App Store; TLS (OpenSSL), SRTP/SDES, Opus, audio nativo por plataforma. |
+| Puente Dart ↔ Rust | **flutter_rust_bridge 2.13** | API async + `Stream` de eventos generados. |
+| Glue nativo | Swift (iOS), Kotlin (Android) | CallKit, ConnectionService, notificaciones, servicio en primer plano, rutas de audio, red. Canal `librevoice/system`. |
 
-Flujo: `Flutter UI ⇄ flutter_rust_bridge ⇄ softphone-core (Rust) ⇄ pjsua-sys (FFI) ⇄ pjproject (C)`.
-La UI **nunca** habla con pjproject directamente; todo pasa por `softphone-core`.
+Flujo: `Flutter UI ⇄ flutter_rust_bridge ⇄ softphone-core (Rust) ⇄ baresip-sys (shim C) ⇄ baresip/libre`.
+La UI **nunca** habla con baresip directamente; todo pasa por `softphone-core`.
+
+Se migró de pjproject (GPL, copyright de Teluu) a baresip en 2026-12 para poder publicar en la App Store sin conflicto de licencia.
 
 ## Estructura del repo
 
 ```
 core/                          Cargo workspace
-  pjsua-sys/                   shim C (src/shim.c|h) sobre pjsua + declaraciones FFI; build.rs enlaza pjproject
-  softphone-core/              API segura: Engine, cuentas, llamadas, eventos; sip.rs valida URIs y redacta logs
-  softphone-cli/               CLI de pruebas contra FreePBX
-  (nms-client/)                futuro: cliente de la API del NMS
+  baresip-sys/                 shim C (src/shim.c|h) sobre baresip + declaraciones FFI a mano; build.rs enlaza
+  softphone-core/              API segura: Engine, cuentas, llamadas, eventos; sip.rs valida y construye la cuenta
+  softphone-cli/               CLI de pruebas contra una PBX
 app/                           Proyecto Flutter (android/ ios/ linux/ macos/ windows/)
   rust/                        crate softphone_ffi: API para Flutter (src/api/softphone.rs)
-  rust_builder/                plugin cargokit generado por flutter_rust_bridge (podspec editado: frameworks + -lc++)
-  lib/core/                    SoftphoneController (estado, ChangeNotifier) y AccountStore (prefs + secure storage)
-  lib/ui/                      pantallas: home, marcador, llamada, cuenta, logs
+  rust_builder/                plugin cargokit generado por flutter_rust_bridge (podspecs editados: frameworks + resolv)
+  lib/core/                    SoftphoneController (estado), AccountStore (prefs + secure storage), CallHistoryStore,
+                               CertificateStore (CAs propias), CallIntegration (canal nativo), AppSettings,
+                               ContactBook (agenda propia + contactos del sistema)
+  lib/ui/                      pantallas: home (teclado / recientes / contactos), llamada, ajustes, cuenta, certificados,
+                               audio, logs
+  lib/l10n/                    textos (ARB); lib/l10n/gen/ lo genera `flutter gen-l10n`
+  android/.../librevoice/      Kotlin: LibreVoiceApp (motor Flutter en caché), SystemBridge, SipConnectionService,
+                               SipConnection, CallService (primer plano), CallNotifications, Ringer, receptores
+  ios/Runner/AppDelegate.swift CallKitBridge (CallKit, sesión de audio, red)
+  integration_test/            tests con el motor real; test_stores.dart aísla los datos del usuario
   lib/src/rust/                GENERADO por flutter_rust_bridge_codegen: no editar a mano
-scripts/                       descarga/compilación de pjproject y config_site.h
-third_party/                   (ignorado en git) fuente de pjproject y builds por plataforma
-(api/, docs/adr/, patches/)    futuros
+  assets/certs/cacert.pem      bundle de CAs de Mozilla que se pasa a OpenSSL en todas las plataformas
+  linux/packaging/             .desktop, metainfo de AppStream e iconos hicolor (paquetes .deb/.rpm, futuro Flathub)
+  macos/Release/               ExportOptions de la Mac App Store
+scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
+                               test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py,
+                               release-macos-appstore.sh, build-linux.sh + package-linux.sh (.deb/.rpm),
+                               generate-icons.py (icono de todas las plataformas; maestros SVG en app/branding/)
+.github/workflows/linux.yml    CI de Linux (x86_64 y arm64): build, paquetes y prueba de instalación; sólo artefactos
+third_party/                   (ignorado en git) src/ (fuentes), build/<destino>/ (OpenSSL + Opus + libre + baresip)
 ```
 
-Capa C: el shim es la **única** pieza que incluye cabeceras de pjproject. Rust no usa bindgen; si se añade una función al shim, declararla a mano en `pjsua-sys/src/lib.rs`.
+Capa C: el shim es la **única** pieza que incluye cabeceras de baresip/libre. Rust no usa bindgen; si se añade una función al shim, declararla a mano en `baresip-sys/src/lib.rs`.
 
-## Alcance funcional (basado en Linphone)
+## Plataformas y dispositivos
 
-**v1 — cliente SIP simple** ✅ verificada en macOS contra el FreePBX de Nethome (2026-12-17): registro TLS y llamadas en ambos sentidos con SRTP.
-- Primero en **macOS** (máquina de desarrollo); siguiente: el resto de plataformas.
-- Configuración manual: host, puerto (5061 por defecto), extensión, secret. Guardados localmente (secret en Keychain).
-- REGISTER sobre TLS, SRTP obligatorio, llamar / contestar / colgar, mute, hold, DTMF.
-- CLI de pruebas en Rust (`softphone-cli`) para validar contra FreePBX sin la UI.
+Objetivo: el máximo de dispositivos salvo TV, relojes y coches.
 
-**MVP (fase 1)**
-- Login con Google (+ Apple en iOS/macOS); aprovisionamiento desde el NMS; cierre de sesión y revocación remota.
-- Varias cuentas SIP si el usuario tiene varias extensiones; REGISTER con refresco, estado visible, reconexión ante cambio de red.
-- Llamada saliente / entrante, contestar, rechazar, colgar.
-- Mute, altavoz, hold/resume, DTMF (RFC 4733; SIP INFO como fallback).
-- Indicador de llamada cifrada y de calidad.
-- Selección de dispositivos de audio (desktop), cancelación de eco.
-- Historial de llamadas local.
-- Push para entrantes (vía hook de dialplan + servicio de push del NMS).
-- Codecs: Opus, G.722, PCMU/PCMA.
+| Plataforma | Dispositivos | Arquitecturas | Mínimo | Módulo de audio | Estado |
+|---|---|---|---|---|---|
+| macOS | Mac | arm64, x86_64 | 12.0 | `coreaudio` (lista/elige dispositivos) | ✅ compila y pasa el test de integración |
+| iOS / iPadOS | iPhone, iPad (universal, todas las orientaciones en iPad) | arm64; simulador arm64 + x86_64 | 15.0 | `audiounit` (VoiceProcessingIO: AEC del sistema) | ✅ compila |
+| Android | teléfonos, tablets, plegables, Chromebooks (touchscreen/telefonía no obligatorios) | arm64-v8a, armeabi-v7a, x86_64 (+x86 sólo para que compile) | API 28 (9.0) | `aaudio` (preset voz: AEC del sistema) | ✅ compila |
+| Windows | PC | x86_64, arm64 | 10 | `wasapi` | ⏳ requiere host Windows / CI |
+| Linux | PC | x86_64, arm64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | `pulse` (PulseAudio o PipeWire) | ✅ compila en CI; .deb/.rpm instalan y arrancan (sin probar llamadas) |
 
-**Fase 2**
-- Proxy Kamailio con credenciales efímeras y push RFC 8599.
-- Transferencia ciega y atendida (REFER), segunda llamada, conferencia local a 3.
-- MWI (buzón de voz), contactos (agenda del sistema + directorio del NMS), BLF/presencia.
-- Integración desktop: tray, notificaciones, atajos, `tel:`/`sip:` handler.
+Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`setInputPreset` (28+); `opensles` no pide el preset de voz y no tendría cancelación de eco.
 
-**Fuera de alcance por ahora**: video, chat SIP MESSAGE, ZRTP, UDP/TCP sin TLS. El login manual con extensión+secret de v1 se mantendrá sólo como modo diagnóstico interno (a decidir).
+## Funciones
+
+**Hecho**
+- Cuenta SIP manual: nombre de la cuenta, servidor, puerto (vacío = automático / DNS SRV), usuario, contraseña, nombre visible, usuario de autenticación, proxy de salida, STUN.
+- **Varias cuentas** a la vez (`AccountStore`: lista JSON en preferencias `accounts.list`, contraseña por cuenta en `sip.secret.<id>`; migra la cuenta única de versiones anteriores). Entran llamadas por todas las conectadas; las salientes van por la seleccionada en el título (que muestra su nombre y abre un menú para cambiar de cuenta y ponerla conectada, ausente o desconectada). Ausente y desconectada desregistran la cuenta (se quita del motor; al volver se añade con otro id de motor). Cada llamada e historial guardan la cuenta: devolver una llamada sale por la misma y, si no está conectada, se avisa en vez de usar otra. API Rust: `register_account` devuelve el id del motor; `make_call`, `transfer_call`, `refresh_registration`, `remove_account` lo reciben; los eventos de registro y llamada entrante lo traen.
+- Transporte **UDP / TCP / TLS** por cuenta. Registro cada 90 s en UDP (mantener el NAT) y 300 s en TCP/TLS.
+- **SRTP** (SDES) por cuenta: obligatorio (`srtp-mand`, defecto con TLS), opcional (`srtp`, defecto con UDP/TCP) o desactivado. La UI avisa de que UDP/TCP no cifran la señalización y marca las llamadas sin cifrar.
+- Llamar / contestar / rechazar / colgar, mute, hold, DTMF (`dtmfmode=auto`: RFC 4733 o SIP INFO).
+- **Transferencia ciega** (REFER, `sp_call_transfer`): el destino se valida como al marcar; el resultado llega por NOTIFY: 2xx cierra la llamada ("Transferida a …"), ≥300 emite `SP_EV_TRANSFER_FAILED` y la llamada sigue.
+- Historial local (JSON en el directorio de soporte, máx. 500): entrantes, salientes, perdidas (badge), rechazadas, canceladas; volver a llamar; borrar.
+- **Contactos**: agenda propia (`contacts.json`, varios números por contacto, editar/borrar) y, si el usuario lo activa, los del sistema en sólo lectura (`flutter_contacts`, MIT; Android/iOS/macOS; permiso de lectura). Favoritos (los del sistema se guardan por id en preferencias), búsqueda por nombre o número, sugerencias al marcar, y nombre en llamadas entrantes/salientes e historial (`sameNumber`: iguales, o los últimos 8 dígitos si ambos tienen ≥ 8; extensiones exactas). "Añadir a contactos" desde Recientes.
+- **CAs propias** (Ajustes › Certificados de confianza): importar PEM/DER (varios por archivo), ver CN, caducidad y huella SHA-256; se añaden en caliente (`sp_tls_add_ca_pem`) y se guardan en `trusted_cas.json`; quitar una reinicia el motor. La verificación TLS nunca se desactiva.
+- **Android**: ConnectionService autogestionado (Telecom conoce las llamadas: audio, Bluetooth, coche, prioridad frente a llamadas móviles), notificación de llamada entrante a pantalla completa (`CallStyle`), timbre y vibración propios (`Ringer`), servicio en primer plano: `specialUse` sin llamada (cuenta registrada en segundo plano, se desactiva en Ajustes) y `phoneCall|microphone` durante la llamada; arranque tras reiniciar (`BootReceiver`); motor de Flutter en caché para que la llamada llegue con la actividad cerrada.
+- **iOS**: CallKit (pantalla de llamada del sistema, Recientes, Bluetooth, DTMF/hold/mute del sistema). Sólo recibe llamadas con la app abierta (no hay PushKit).
+- **Altavoz y Bluetooth**: Android vía Telecom (`setAudioRoute` / `requestCallEndpointChange` en 34+), iOS vía `AVAudioSession`. La pantalla de llamada muestra un botón de altavoz o, si hay más salidas, un selector.
+- **Escritorio**: elegir micrófono y salida (Ajustes › Dispositivos de audio), persistido por nombre. Timbre de llamada entrante generado en el shim (`sp_ring_start`/`sp_ring_stop`, `play_tone` en el dispositivo de alertas, que sigue a la salida elegida); se para antes de contestar para liberar la salida.
+- **macOS**: llamada entrante con la ventana minimizada o detrás de otra app: la ventana se pone delante sin robar el foco, el Dock rebota y sale una notificación con Contestar/Rechazar (`IncomingCallAlerts` en `MainFlutterWindow.swift`, mismo canal `librevoice/system`; textos traducidos desde Dart). El estilo "Avisos" de macOS deja la notificación fija; con "Tiras" desaparece a los pocos segundos.
+- Re-registro al cambiar de red (Android `ConnectivityManager`, iOS `NWPathMonitor` → `sp_network_changed`).
+- Idiomas: es, en, pt, fr, de, it.
+- Logs con `Authorization`, `Proxy-Authorization` y `a=crypto` redactados; pantalla de logs con todo el texto seleccionable y "Copiar todo".
+
+**1.0 (para tiendas)** (distribución de escritorio: `docs/adr/0002-desktop-distribution.md`)
+- Probar llamadas reales con audio en Android e iOS (altavoz, Bluetooth, eco) contra una PBX.
+- Android: pedir exención de optimización de batería (Doze) para el modo segundo plano; revisar en Play la justificación del servicio `specialUse`.
+- iOS: `NSMicrophoneUsageDescription` traducido (`InfoPlist.strings` por idioma: hay que añadirlos al proyecto de Xcode). CallKit no se permite en China: excluir ese país o desactivarlo allí.
+- Fichas de tienda, política de privacidad, capturas. El icono ya está (`scripts/generate-icons.py`; para Play: `app/branding/play-store-icon.png`).
+- Mac App Store: preparada (sandbox, `PrivacyInfo.xcprivacy`, permisos traducidos en `InfoPlist.strings`, categoría). Falta: registrar la app en App Store Connect, certificado "Mac Installer Distribution" y perfil (los crea `--allow-provisioning`), cuestionario de cifrado y luego `ITSAppUsesNonExemptEncryption`.
+- Linux: probar llamadas reales con audio (PipeWire/PulseAudio); correo público para el campo Maintainer de los paquetes.
+
+**Después**
+- Push en iOS (pasarela RFC 8599 o servicio propio) para recibir con la app cerrada.
+- Contactos en Windows/Linux (sólo agenda propia por ahora).
+- Transferencia atendida (necesita dos llamadas a la vez), segunda llamada, conferencia a 3.
+- MWI (buzón de voz), G.722 (`libg722`), orden de codecs.
+- Aprovisionamiento por QR/URL; calidad de llamada (jitter/pérdida).
+- Windows/Linux; integración de escritorio (tray, notificaciones, `sip:`/`tel:`).
+
+**Fuera de alcance**: video, chat SIP MESSAGE, ZRTP, cualquier servicio de Nethome.
 
 ## Reglas de seguridad (no negociables)
 
-- TLS siempre, validando el certificado del servidor (CA del sistema o pin entregado por el NMS). Nunca desactivar la verificación.
-- SRTP obligatorio; si el SDP remoto no ofrece SRTP, la llamada falla con un error claro.
-- Secretos (refresh token, credencial SIP) sólo en el almacén seguro del SO (Keychain, Android Keystore, Credential Manager, libsecret). Nunca en ficheros, preferencias ni logs.
-- El `id_token` se valida **en el NMS**, no en la app; la app no confía en claims locales para autorizar nada.
-- Logs: redactar `Authorization`, `Proxy-Authorization`, líneas `a=crypto`, tokens y emails antes de escribirlos.
-- NAT: `rport`, keep-alive CRLF sobre TLS, STUN configurable desde el NMS.
+- TLS siempre verifica el certificado del servidor (`sip_verify_server yes` + `sip_cafile`; libre comprueba también el nombre del host). Nunca desactivar la verificación; para CAs privadas, añadir la CA o fijar el certificado.
+- Toda entrada del usuario (host, usuario, proxy, STUN, destino, DTMF) se valida en `softphone-core/src/sip.rs` antes de construir la cadena de cuenta de baresip; la contraseña **nunca** va en esa cadena (`account_set_auth_pass`).
+- Con SRTP obligatorio, si el otro extremo no acepta SRTP la llamada falla. Mostrar siempre si el audio va cifrado.
+- Secretos sólo en el almacén seguro del SO (Keychain, Android Keystore, libsecret). Nunca en ficheros, preferencias ni logs.
+- Logs: redactar `Authorization`, `Proxy-Authorization`, líneas `a=crypto` y contraseñas antes de mostrarlos o exportarlos.
+- Sin telemetría ni servicios de terceros.
 
-## Configuración requerida en FreePBX (por extensión)
+## Reglas de baresip
 
-- Transport: `0.0.0.0-tls` (puerto 5061 abierto; certificado válido para el host que usa la app).
-- Media Encryption: **SRTP via in-SDP** (SDES); Allow Non-Encrypted Media: **No**.
-- Enable WebRTC defaults: **No** (forzaría DTLS-SRTP/AVPF).
-- Direct Media: **No** (clientes detrás de NAT; el audio pasa por Asterisk).
-- NAT: Rewrite Contact, Force rport y RTP Symmetric en **Yes**.
-- Firewall: TCP 5061 y rango RTP UDP (por defecto 10000–20000).
-
-## Reglas de pjproject
-
-- Todo hilo no creado por pjlib que llame a pjsua debe registrarse con `pj_thread_register` (lo encapsula `softphone-core`; no llamar a `pjsua_*` desde otro sitio).
-- Los callbacks de pjsua llegan en hilos de pjsip: convertirlos en eventos por canal y **no bloquear** dentro del callback.
-- Una sola instancia de `pjsua` por proceso; inicialización y destrucción centralizadas.
-- iOS + CallKit: no abrir el dispositivo de audio hasta `provider(_:didActivate:)`; cerrar en `didDeactivate`.
-- Versión de pjproject fijada en el submódulo; documentar cambios de `config_site.h` en `scripts/`.
+- Una sola instancia por proceso. `sp_init` crea un hilo que ejecuta `libre_init` + `baresip_init` + `ua_init` + `conf_modules` y luego `re_main`; `sp_destroy` hace `re_cancel` y espera al hilo.
+- Desde cualquier otro hilo, llamar a baresip sólo entre `re_thread_enter()`/`re_thread_leave()` (lo hace el shim; no llamar a baresip desde otro sitio). `re_thread_async_init` es necesario para que los timers se atiendan tras un `leave`.
+- Los eventos (`bevent`) llegan en el hilo de re: el callback sólo convierte y envía por canal; no bloquear ni volver a llamar a `sp_*`.
+- El shim se compila con las **mismas `-D`** que baresip (`lib/baresip-defines.txt`, generado por `lib-deps.sh` desde `compile_commands.json`): cambian el layout de structs como `struct sa`. Además libre y baresip deben compilarse con las mismas opciones de libre (`RE_OPTS` en `lib-deps.sh`; el script aborta si sus `HAVE_*`/`USE_*` difieren). Con `USE_UNIXSOCK` distinto, baresip leía mal los mensajes SIP: el registro nunca se completaba y los OPTIONS se contestaban 501.
+- `sp_destroy` programa `re_cancel()` en el hilo del bucle (timer): llamado entre `re_thread_enter/leave` deja el candado tomado y el cierre se bloquea.
+- Configuración fija del motor (en `shim.c`): `call_accept yes` (si no, baresip no contesta 180 a las entrantes y la llamada nunca llega), `dns_getaddrinfo yes` (resolvedor del sistema: hosts, VPN, DNS privado), `sip_verify_server yes`. La ruta de CAs se asigna directamente en `conf_config()->sip.cafile`: el parser de configuración corta en el primer espacio ("Application Support").
+- Android no tiene `resolv.conf`: libre no encuentra servidores DNS. La app pasa los de la red activa (`sp_set_dns_servers`) al arrancar y al cambiar de red; los nombres se resuelven con `getaddrinfo`.
+- Módulos estáticos: `g711 opus srtp stun turn ice auconv auresamp` + el de audio de la plataforma. Los scripts abortan si falta `opus`, `srtp` o el de audio, y si libre queda sin OpenSSL.
+- iOS + CallKit: baresip puede abrir el audio antes de `provider(_:didActivate:)`; al activarse la sesión, Dart reabre los dispositivos (`setAudioDevices(-1, -1)`).
+- Versiones fijadas en `scripts/versions.env`.
 
 ## Convenciones
 
-- Rust: `cargo fmt`, `cargo clippy -- -D warnings`. `unsafe` sólo en `pjsua-sys` y la capa mínima que lo envuelve, con comentario `// SAFETY:`.
+- Rust: `cargo fmt`, `cargo clippy -- -D warnings`. `unsafe` sólo en `baresip-sys` y la capa mínima que lo envuelve, con comentario `// SAFETY:`.
 - Dart: `dart format --line-length 100`, `flutter analyze` sin warnings. Estado: `ChangeNotifier` + `ListenableBuilder` (sin paquetes de estado); toda llamada al motor pasa por `SoftphoneController`.
-- Tests: lógica de estados y cliente NMS en Rust con tests unitarios (NMS simulado); integración contra un FreePBX de pruebas, nunca producción.
-- La API del NMS se define primero en `api/` (OpenAPI) y luego se implementa a ambos lados.
+- UI: colores y piezas comunes en `lib/ui/theme.dart` (tema desde el azul del icono con `DynamicSchemeVariant.fidelity`, `CallColors` para llamar/colgar con contraste ≥ 4:1, `CallActionButton` redondo, `InitialsAvatar`); filas de Recientes y Contactos con `PersonRow` (siempre con menú, columna derecha alineada). Nada de `Colors.green/red` sueltos. Tres módulos (Teléfono, Recientes, Contactos): en escritorio siempre en barra lateral y ventana estrecha (420 × 680, mínimo 360 × 520; se deja abierta junto al navegador; fijado en `MainFlutterWindow.swift`, `windows/runner/main.cpp` + `WM_GETMINMAXINFO` y `linux/runner/my_application.cc`), en tabletas desde 840 px y en móvil barra inferior; el contenido no pasa de 520 px. La llamada va a pantalla completa (sin barra) y se cierra sola 2,5 s después de terminar. El estado del registro va en el título; el aviso grande sólo para errores.
+- Tests: lógica en Rust con tests unitarios; integración contra una PBX de pruebas, nunca producción.
 - Cada decisión de arquitectura relevante → ADR en `docs/adr/`.
 
 ## Licencia
 
-Open source. pjproject es **GPLv2**, por lo que la app se publica bajo GPLv2 (o compatible); todas las dependencias deben ser compatibles (Flutter BSD, flutter_rust_bridge MIT: OK). Revisar cada dependencia nueva.
+**MPL-2.0** (copyleft por archivo, compatible con App Store y Google Play). Dependencias: baresip/libre BSD-3, OpenSSL Apache-2.0, Opus BSD-3, Flutter BSD-3, flutter_rust_bridge MIT, plugins de Flutter BSD/MIT. **No añadir dependencias GPL/LGPL/AGPL** (rompen la publicación en App Store); revisar la licencia de cada dependencia nueva.
+
+Avisos de terceros: los de baresip, libre, OpenSSL, Opus, el almacén de CAs de Mozilla y los crates de Rust van en `app/assets/licenses/third_party.json` y la app los registra en `LicenseRegistry` (Ajustes › Acerca de › Ver licencias; los de los paquetes de Flutter los añade Flutter). Regenerarlo con `python3 scripts/third-party-licenses.py` al cambiar `versions.env` o `Cargo.lock`: las licencias BSD/MIT/Apache exigen distribuir el aviso con el binario.
 
 ## Comandos
 
-Entorno (macOS arm64): Rust vía Homebrew `rustup` (**añadir `/opt/homebrew/opt/rustup/bin` y `~/.cargo/bin` al PATH**), Flutter 3.47, Xcode 27, CocoaPods, `flutter_rust_bridge_codegen` 2.13, Homebrew `openssl@3` y `opus`.
+Entorno (macOS arm64): Rust vía Homebrew `rustup` (**añadir `/opt/homebrew/opt/rustup/bin` y `~/.cargo/bin` al PATH**), Flutter 3.47, Xcode 27, CocoaPods, CMake, `flutter_rust_bridge_codegen` 2.13, NDK `28.2.13676358`.
 
 ```bash
-# pjproject (una vez, o al cambiar scripts/config_site.h / versión)
-./scripts/build-pjproject-macos.sh            # -> third_party/build/macos-arm64
+# Dependencias nativas (una vez, o al cambiar versions.env). Salida: third_party/build/<destino>
+./scripts/build-deps-macos.sh                 # macos-arm64, macos-x86_64
+./scripts/build-deps-ios.sh                   # ios-arm64, iossim-arm64, iossim-x86_64
+./scripts/build-deps-android.sh               # android-{arm64-v8a,armeabi-v7a,x86_64,x86}
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android \
+  aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios x86_64-apple-darwin
 
 # Núcleo Rust
 cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings
 
-# CLI de pruebas (secret por SOFTPHONE_SECRET o prompt sin eco; log 4 = mensajes SIP redactados)
-cd core && cargo run -p softphone-cli -- --host pbx.ejemplo.com --ext 1001 --log-level 4
+# Pruebas sin PBX real (registrar TLS local en Python): registro, OPTIONS y llamada entrante
+./scripts/test-registration.sh
+./scripts/test-transfer.sh                                          # transferencia ciega (404 y correcta)
+#   varias cuentas: integration_test/multi_account_test.dart (registrar con --invite-user 208; ver cabecera)
+./scripts/screenshots.sh emulator-5554|macos                        # capturas de todas las pantallas con datos de ejemplo
+./scripts/generate-icons.py                                         # regenera los iconos (rsvg-convert + Pillow)
+./scripts/test-android-incoming.sh emulator-5554 [reject|answer]   # Telecom, notificación, altavoz
+#   iOS/macOS: flutter test integration_test/incoming_call_test.dart -d <id> --dart-define=FAKE_PBX_CA=<pem base64> ...
+#   (FAKE_PBX_TRANSFER=true prueba la transferencia; el registrar con --invite --bye-after 30)
+
+# CLI de pruebas (contraseña por SOFTPHONE_SECRET o prompt sin eco; --log-level 5 = mensajes SIP redactados)
+cd core && cargo run -p softphone-cli -- --host pbx.ejemplo.com --ext 1001 --transport tls --log-level 5
 
 # App
 cd app && flutter_rust_bridge_codegen generate   # tras cambiar app/rust/src/api/*
+cd app && flutter gen-l10n                        # tras cambiar lib/l10n/*.arb (también lo hace flutter run/build)
 cd app && flutter analyze && flutter test
 cd app && flutter run -d macos
-cd app && flutter test integration_test -d macos # arranca el motor SIP real
+cd app && flutter test integration_test -d macos # arranca el motor SIP real (también -d <emulador|simulador>)
+cd app && flutter build apk --release
+cd app && flutter build ios --simulator --debug
+
+# Distribución (nada se publica sin confirmación explícita)
+./scripts/release-macos-appstore.sh --archive-only   # archiva y comprueba (firma de desarrollo, no toca la cuenta)
+./scripts/release-macos-appstore.sh --allow-provisioning [--build-number N] [--upload]   # .pkg / subida
+./scripts/build-linux.sh                              # en Ubuntu 22.04 (o el workflow `linux`): .deb y .rpm
+git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1       # CI: release en BORRADOR con .deb/.rpm + SHA256SUMS
+#   (el tag debe coincidir con `version:` de pubspec.yaml; con guion = pre-release). Se hace pública a mano en GitHub.
 ```
+
+Emuladores de prueba creados para el proyecto (sin bloqueo de pantalla): `Softphone_Phone_API_36`, `Softphone_Tablet_API_36`.
 
 Gotchas:
 - `pod install` falla con `Unicode Normalization ... ASCII-8BIT` si no hay locale UTF-8: `export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`.
-- El `.app` de Debug abierto directamente (Finder/`open`) se queda con la ventana en negro; en desarrollo usar siempre `flutter run -d macos`.
-- pjlib 2.18 tiene código C++ (`atomic_queue.cpp`): hay que enlazar `libc++` (build.rs y podspec).
-- OpenSSL y Opus vienen de Homebrew, compilados para la versión de macOS de la máquina (avisos `built for newer macOS version` al enlazar): la app sólo corre en esa versión o superior. Para distribuir, compilar OpenSSL/Opus propios con `-mmacosx-version-min` en `scripts/`.
-- Sólo hay pjproject para macOS arm64: un build Release universal (x86_64) fallará hasta compilar pjproject x86_64 con OpenSSL/Opus x86_64.
-- Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante) y `device.audio-input`; `NSMicrophoneUsageDescription` en Info.plist.
-- Secret en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo.
-- Verificación TLS con OpenSSL necesita un bundle de CAs (`/etc/ssl/cert.pem` en macOS). En móvil habrá que empaquetar uno.
+- Un build **Debug** abierto fuera de `flutter run` (Finder, `open`, lanzador de Android) se queda en negro / pantalla de carga. En desarrollo usar `flutter run`; para probar la app suelta, build release.
+- cargokit compila **todas** las arquitecturas de la plataforma aunque el APK/app no las use: Android incluye `i686` y el simulador iOS incluye `x86_64-apple-ios`. Por eso existen `android-x86` e `iossim-x86_64`.
+- OpenSSL `iossimulator-xcrun` no fija arquitectura: el script pasa `-arch x86_64` por `CFLAGS`.
+- `lib-deps.sh` aísla pkg-config (`PKG_CONFIG_LIBDIR=$PREFIX/lib/pkgconfig`) para no recoger librerías de Homebrew, y sólo compila el target `baresip` (los ejecutables de ejemplo no enlazan en iOS/Android).
+- baresip pone `sip_verify_server` a `no` si no hay `sip_cafile`: el shim siempre pasa el bundle de CAs y fuerza `yes`.
+- Android compila contra API 37 (`compileSdk = 37`) porque lo exige `permission_handler_android`; NDK fijado en `app/android/app/build.gradle.kts` (igual que las dependencias).
+- El AVD `Medium_Phone_API_36` del equipo tiene PIN: con el usuario bloqueado (`RUNNING_LOCKED`) no arranca ninguna app. Usar los AVD `Softphone_*`.
+- Simuladores iOS: la herramienta de simulador pide acceso por dispositivo; sin acceso no se usa por otra vía.
+- Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante), `device.audio-input` y `personal-information.addressbook` (contactos); `NSMicrophoneUsageDescription` y `NSContactsUsageDescription` en Info.plist.
+- Contraseña en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo. Firmada "ad hoc" (por defecto), la firma cambia en cada compilación y el llavero vuelve a pedir permiso en cada arranque: copiar `macos/Runner/Configs/Signing.local.xcconfig.example` a `Signing.local.xcconfig` (ignorado por git) con el equipo y pulsar "Permitir siempre" una vez.
+- Verificación TLS: la app copia `assets/certs/cacert.pem` (Mozilla) al directorio de soporte en cada arranque y lo pasa al motor, en todas las plataformas.
+- Permiso de micrófono: `permission_handler` en Android/iOS antes de llamar/contestar (Podfile define `PERMISSION_MICROPHONE=1`). Si ya está concedido no se pide (al contestar desde segundo plano no hay actividad).
+- Android: con ConnectionService autogestionado el sistema no hace sonar nada: timbre y notificación los pone la app. Contestar desde la notificación abre la actividad (así el micrófono y el servicio `phoneCall|microphone` están permitidos).
+- Android: `LibreVoiceApp` ejecuta el `main` de Dart al crear el proceso (también al arrancar por `BootReceiver` o el servicio); `MainActivity` se engancha a ese motor (`getCachedEngineId`).
+- iOS: CallKit exige el modo de fondo `voip` en `UIBackgroundModes` (si no, rechaza la app: "hasVoIPBackgroundMode: 0").
+- Tests de integración: comparten contenedor con la app instalada. Usar `integration_test/test_stores.dart` (almacenes en memoria/temporales); nunca el `AccountStore` real (sobrescribiría la cuenta y en macOS pediría el llavero).
+- Registrar de prueba: el SDP anuncia `203.0.113.10`; con `127.0.0.1` baresip no encuentra dirección local y responde 500. En el emulador se usa `adb reverse` y `localhost`.
+
+## Publicación
+
+- Escritorio (ADR 0002): Mac App Store, Microsoft Store y Flathub como canal principal; GitHub Releases con `.dmg`, instaladores, `.deb`, `.rpm` y AppImage. Sin repos apt/dnf propios ni actualizador automático.
+- Binarios públicos: GitHub Releases (sin cuenta, sin caducidad). Los artifacts de Actions no sirven: piden sesión y caducan a los 90 días. El repo es público desde 2026-12-18.
+- Linux: se compila en Ubuntu 22.04 (cada arquitectura en su runner: Flutter no compila Linux de forma cruzada). Instala en `/opt/librevoice` + `/usr/bin/librevoice`; las dependencias las calculan `dpkg-shlibdeps` y `rpmbuild` (por soname). libpulse, GTK y libsecret son LGPL pero del sistema y enlazadas dinámicamente: no afectan a la regla de no añadir dependencias GPL/LGPL.
+
+- Cuentas de organización de Nethome en Apple Developer Program y Google Play Console (ya existen). Publicar siempre con confirmación explícita.
+- iOS: declarar cifrado estándar (TLS/SRTP) en App Store Connect; cuenta SIP de prueba para la revisión de Apple; modo de fondo `voip` sólo cuando haya PushKit + CallKit.
+- Android: AAB firmado con Play App Signing; formulario de seguridad de datos ("no se recopilan datos"); declarar el servicio en primer plano de llamadas cuando exista.
+- Ambas: política de privacidad pública, capturas por tamaño de dispositivo, ficha en español e inglés.
 
 ## Decisiones abiertas
 
-1. **NMS**: tecnología y si la API de aprovisionamiento y el servicio de push se implementan dentro del NMS existente o como servicio aparte en este repo.
-2. **Usuarios**: ¿empleados de Nethome, clientes del ISP o ambos? Afecta al alta (invitación), multi-tenant y a si se restringe por dominio de Google Workspace (`hd`).
-3. **GPLv2 en App Store**: la distribución de código GPL en la App Store de Apple tiene conflicto conocido con sus términos (el copyright de pjproject es de Teluu). Valorar antes de publicar en iOS: consultar con Teluu o licencia comercial sólo para iOS.
-4. **Momento del proxy Kamailio**: MVP con secret real + hook de dialplan, o adelantar Kamailio para no exponer el secret nunca.
+1. **Push en iOS** para recibir llamadas con la app cerrada: sin un servidor no es posible. Por ahora (decisión 2026-12-18) iOS sólo recibe con la app abierta. Opciones futuras: pasarela push propia (RFC 8599) operada por Nethome.
+2. **Certificados autofirmados**: implementada la importación de la CA. Fijar la huella del certificado (TOFU con confirmación) queda como posible mejora.

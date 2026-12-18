@@ -1,5 +1,0 @@
--I../../third_party/build/macos-arm64/include
--DPJ_AUTOCONF=1
--DPJ_IS_BIG_ENDIAN=0
--DPJ_IS_LITTLE_ENDIAN=1
--std=c11
