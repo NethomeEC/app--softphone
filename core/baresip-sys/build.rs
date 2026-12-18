@@ -80,7 +80,7 @@ fn main() {
         let def = def.replace("\\\"", "\"");
         match def.split_once('=') {
             Some((k, v)) => build.define(k, v),
-            None => build.define(def, None),
+            None => build.define(&def, None),
         };
     }
     build
