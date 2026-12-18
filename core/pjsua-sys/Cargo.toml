@@ -1,0 +1,11 @@
+[package]
+name = "pjsua-sys"
+description = "FFI mínimo (shim C) sobre pjproject/pjsua"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "pjproject"
+
+[build-dependencies]
+cc = "1"

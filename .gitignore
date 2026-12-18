@@ -1,0 +1,6 @@
+# pjproject se descarga y compila con scripts/
+third_party/
+# Rust
+target/
+# macOS
+.DS_Store

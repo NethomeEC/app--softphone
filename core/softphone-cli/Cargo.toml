@@ -1,0 +1,12 @@
+[package]
+name = "softphone-cli"
+description = "CLI de pruebas del softphone contra FreePBX"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+softphone-core.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
+rpassword = "7"

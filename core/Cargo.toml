@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["pjsua-sys", "softphone-core", "softphone-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+[workspace.dependencies]
+pjsua-sys = { path = "pjsua-sys" }
+softphone-core = { path = "softphone-core" }

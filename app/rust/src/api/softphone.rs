@@ -1,0 +1,232 @@
+//! API del softphone para Flutter. Capa fina sobre `softphone-core`: tipos planos que
+//! flutter_rust_bridge sabe generar y un único motor global.
+//!
+//! v1: una sola cuenta SIP a la vez.
+
+use std::sync::Mutex;
+use std::thread;
+
+use anyhow::{anyhow, Result};
+use softphone_core as core;
+
+use crate::frb_generated::StreamSink;
+
+pub struct SipAccount {
+    pub host: String,
+    pub port: u16,
+    pub extension: String,
+    pub password: String,
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegState {
+    Registered,
+    Unregistered,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallStatus {
+    Calling,
+    Incoming,
+    Early,
+    Connecting,
+    Confirmed,
+    Disconnected,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaStatus {
+    None,
+    Active,
+    LocalHold,
+    RemoteHold,
+    Error,
+}
+
+#[derive(Debug, Clone)]
+pub enum SipEvent {
+    Registration { state: RegState, code: u16, reason: String },
+    IncomingCall { call_id: i32, remote: String },
+    CallState { call_id: i32, state: CallStatus, code: u16, reason: String },
+    CallMedia { call_id: i32, state: MediaStatus, secure: bool },
+    Transport { connected: bool, host: String, tls_error: Option<String> },
+    Log { level: u8, message: String },
+}
+
+pub struct AudioDeviceInfo {
+    pub index: i32,
+    pub name: String,
+    pub inputs: u32,
+    pub outputs: u32,
+}
+
+struct State {
+    engine: core::Engine,
+    account: Option<core::AccountId>,
+}
+
+static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+fn with_state<T>(f: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
+    let mut guard = STATE.lock().map_err(|_| anyhow!("estado del motor corrupto"))?;
+    let state = guard.as_mut().ok_or_else(|| anyhow!("el motor SIP no está iniciado"))?;
+    f(state)
+}
+
+fn account(state: &State) -> Result<core::AccountId> {
+    state.account.ok_or_else(|| anyhow!("no hay cuenta configurada"))
+}
+
+#[flutter_rust_bridge::frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}
+
+/// Arranca el motor SIP y envía sus eventos a `sink`. Idempotente si ya está iniciado.
+pub fn start_engine(log_level: u8, ca_file: Option<String>, sink: StreamSink<SipEvent>) -> Result<()> {
+    let mut guard = STATE.lock().map_err(|_| anyhow!("estado del motor corrupto"))?;
+    if guard.is_some() {
+        return Ok(());
+    }
+    let (engine, events) = core::Engine::start(core::EngineConfig {
+        log_level,
+        ca_file: ca_file.map(Into::into),
+        ..core::EngineConfig::default()
+    })?;
+    thread::Builder::new().name("sip-events".into()).spawn(move || {
+        for ev in events {
+            if sink.add(convert(ev)).is_err() {
+                break;
+            }
+        }
+    })?;
+    *guard = Some(State { engine, account: None });
+    Ok(())
+}
+
+/// Cuelga todo y destruye el motor.
+pub fn stop_engine() {
+    if let Ok(mut guard) = STATE.lock() {
+        guard.take();
+    }
+}
+
+/// Configura (o reemplaza) la cuenta y empieza a registrarla.
+pub fn register_account(account: SipAccount) -> Result<()> {
+    with_state(|s| {
+        if let Some(old) = s.account.take() {
+            let _ = s.engine.remove_account(old);
+        }
+        let id = s.engine.add_account(&core::AccountConfig {
+            host: account.host,
+            port: account.port,
+            extension: account.extension,
+            password: account.password,
+            display_name: account.display_name,
+        })?;
+        s.account = Some(id);
+        Ok(())
+    })
+}
+
+/// Elimina la cuenta (des-registra).
+pub fn remove_account() -> Result<()> {
+    with_state(|s| {
+        if let Some(old) = s.account.take() {
+            s.engine.remove_account(old)?;
+        }
+        Ok(())
+    })
+}
+
+pub fn refresh_registration() -> Result<()> {
+    with_state(|s| Ok(s.engine.set_registration(account(s)?, true)?))
+}
+
+pub fn make_call(destination: String) -> Result<i32> {
+    with_state(|s| Ok(s.engine.make_call(account(s)?, &destination)?.0))
+}
+
+pub fn answer_call(call_id: i32) -> Result<()> {
+    with_state(|s| Ok(s.engine.answer(core::CallId(call_id))?))
+}
+
+pub fn hangup_call(call_id: i32) -> Result<()> {
+    with_state(|s| Ok(s.engine.hangup(core::CallId(call_id))?))
+}
+
+pub fn reject_call(call_id: i32) -> Result<()> {
+    with_state(|s| Ok(s.engine.reject(core::CallId(call_id))?))
+}
+
+pub fn set_hold(call_id: i32, hold: bool) -> Result<()> {
+    with_state(|s| Ok(s.engine.set_hold(core::CallId(call_id), hold)?))
+}
+
+pub fn set_mute(call_id: i32, mute: bool) -> Result<()> {
+    with_state(|s| Ok(s.engine.set_mute(core::CallId(call_id), mute)?))
+}
+
+pub fn send_dtmf(call_id: i32, digits: String) -> Result<()> {
+    with_state(|s| Ok(s.engine.send_dtmf(core::CallId(call_id), &digits)?))
+}
+
+pub fn audio_devices() -> Result<Vec<AudioDeviceInfo>> {
+    with_state(|s| {
+        Ok(s.engine
+            .audio_devices()?
+            .into_iter()
+            .map(|d| AudioDeviceInfo { index: d.index, name: d.name, inputs: d.inputs, outputs: d.outputs })
+            .collect())
+    })
+}
+
+pub fn set_audio_devices(capture: i32, playback: i32) -> Result<()> {
+    with_state(|s| Ok(s.engine.set_audio_devices(capture, playback)?))
+}
+
+fn convert(ev: core::Event) -> SipEvent {
+    use core::Event as E;
+    match ev {
+        E::Registration { state, .. } => match state {
+            core::RegistrationState::Registered => {
+                SipEvent::Registration { state: RegState::Registered, code: 200, reason: String::new() }
+            }
+            core::RegistrationState::Unregistered => {
+                SipEvent::Registration { state: RegState::Unregistered, code: 200, reason: String::new() }
+            }
+            core::RegistrationState::Failed { code, reason } => {
+                SipEvent::Registration { state: RegState::Failed, code, reason }
+            }
+        },
+        E::IncomingCall { call, remote, .. } => SipEvent::IncomingCall { call_id: call.0, remote },
+        E::CallState { call, state, code, reason, .. } => SipEvent::CallState {
+            call_id: call.0,
+            state: match state {
+                core::CallState::Calling => CallStatus::Calling,
+                core::CallState::Incoming => CallStatus::Incoming,
+                core::CallState::Early => CallStatus::Early,
+                core::CallState::Connecting => CallStatus::Connecting,
+                core::CallState::Confirmed => CallStatus::Confirmed,
+                core::CallState::Disconnected => CallStatus::Disconnected,
+            },
+            code,
+            reason,
+        },
+        E::CallMedia { call, state, secure } => SipEvent::CallMedia {
+            call_id: call.0,
+            state: match state {
+                core::MediaState::None => MediaStatus::None,
+                core::MediaState::Active => MediaStatus::Active,
+                core::MediaState::LocalHold => MediaStatus::LocalHold,
+                core::MediaState::RemoteHold => MediaStatus::RemoteHold,
+                core::MediaState::Error => MediaStatus::Error,
+            },
+            secure,
+        },
+        E::Transport { connected, host, tls_error } => SipEvent::Transport { connected, host, tls_error },
+        E::Log { level, message } => SipEvent::Log { level, message },
+    }
+}
