@@ -36,7 +36,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     name: build (${{ matrix.arch }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Paquetes del sistema
         run: |
@@ -55,7 +55,7 @@ jobs:
           "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
 
       - name: Caché de dependencias nativas
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: third_party/build/linux-${{ matrix.arch }}
           key: linux-deps-${{ matrix.arch }}-${{ hashFiles('scripts/versions.env', 'scripts/lib-deps.sh', 'scripts/build-deps-linux.sh', 'scripts/fetch-sources.sh') }}
@@ -82,7 +82,7 @@ jobs:
           docker run --rm -v "$PWD/dist:/dist:ro" opensuse/tumbleweed sh -ec \
             'zypper -q --non-interactive --no-gpg-checks install --allow-unsigned-rpm /dist/*.rpm && rpm -q librevoice'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: librevoice-linux-${{ matrix.arch }}
           path: dist/*
