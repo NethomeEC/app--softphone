@@ -179,5 +179,6 @@
   "presenceOffline": "Déconnecté",
   "callVia": "Via {name}",
   "errorAccountOffline": "Le compte {name} n'est pas connecté.",
-  "accountsManage": "Gérer les comptes"
+  "accountsManage": "Gérer les comptes",
+  "dialPasteNoNumber": "Le presse-papiers ne contient pas de numéro."
 }

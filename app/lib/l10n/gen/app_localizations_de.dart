@@ -617,4 +617,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get accountsManage => 'Konten verwalten';
+
+  @override
+  String get dialPasteNoNumber => 'Die Zwischenablage enthält keine Nummer.';
 }

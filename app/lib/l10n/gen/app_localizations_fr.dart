@@ -619,4 +619,8 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get accountsManage => 'Gérer les comptes';
+
+  @override
+  String get dialPasteNoNumber =>
+      'Le presse-papiers ne contient pas de numéro.';
 }

@@ -618,4 +618,8 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get accountsManage => 'Gerenciar contas';
+
+  @override
+  String get dialPasteNoNumber =>
+      'A área de transferência não contém um número.';
 }

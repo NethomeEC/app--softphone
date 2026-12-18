@@ -179,5 +179,6 @@
   "presenceOffline": "Offline",
   "callVia": "Über {name}",
   "errorAccountOffline": "Das Konto {name} ist nicht verbunden.",
-  "accountsManage": "Konten verwalten"
+  "accountsManage": "Konten verwalten",
+  "dialPasteNoNumber": "Die Zwischenablage enthält keine Nummer."
 }

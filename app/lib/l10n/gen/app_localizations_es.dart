@@ -618,4 +618,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get accountsManage => 'Gestionar cuentas';
+
+  @override
+  String get dialPasteNoNumber => 'El portapapeles no contiene un número.';
 }

@@ -1185,6 +1185,12 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'Gestionar cuentas'**
   String get accountsManage;
+
+  /// No description provided for @dialPasteNoNumber.
+  ///
+  /// In es, this message translates to:
+  /// **'El portapapeles no contiene un número.'**
+  String get dialPasteNoNumber;
 }
 
 class _AppLocalizationsDelegate

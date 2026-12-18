@@ -179,5 +179,6 @@
   "presenceOffline": "Offline",
   "callVia": "Tramite {name}",
   "errorAccountOffline": "L'account {name} non è connesso.",
-  "accountsManage": "Gestisci account"
+  "accountsManage": "Gestisci account",
+  "dialPasteNoNumber": "Gli appunti non contengono un numero."
 }

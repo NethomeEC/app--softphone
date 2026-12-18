@@ -179,5 +179,6 @@
   "presenceOffline": "Offline",
   "callVia": "Via {name}",
   "errorAccountOffline": "The account {name} isn't connected.",
-  "accountsManage": "Manage accounts"
+  "accountsManage": "Manage accounts",
+  "dialPasteNoNumber": "The clipboard does not contain a number."
 }
