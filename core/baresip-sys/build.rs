@@ -121,7 +121,8 @@ fn main() {
             }
         }
         "linux" => {
-            for l in ["pulse", "pulse-simple", "pthread", "m", "resolv"] {
+            // dl: OpenSSL estático lo usa con glibc < 2.34 (después está en libc).
+            for l in ["pulse", "pthread", "dl", "m", "resolv"] {
                 println!("cargo:rustc-link-lib={l}");
             }
         }

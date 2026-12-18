@@ -4,6 +4,7 @@
 #   PREFIX       destino de instalación (third_party/build/<destino>)
 #   WORK         directorio temporal de compilación
 #   CMAKE_ARGS   array con los argumentos de toolchain de CMake (sistema, arquitectura, mínimo)
+#   EXTRA_PKG_CONFIG_LIBDIR  (opcional) rutas de pkg-config del sistema que también deben verse
 #
 # Las librerías se compilan estáticas y sin programas ni tests.
 set -euo pipefail
@@ -36,8 +37,9 @@ build_openssl() {
 # Con CMAKE_TARGET definido compila sólo ese target y no instala (lo copia el llamante).
 cmake_build() {
   local name="$1" src="$2"; shift 2
-  # pkg-config sólo debe ver lo compilado para este destino, no lo del host (Homebrew).
-  PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" PKG_CONFIG_PATH="" \
+  # pkg-config sólo debe ver lo compilado para este destino, no lo del host (Homebrew). En Linux se añade
+  # EXTRA_PKG_CONFIG_LIBDIR (las rutas del sistema) para encontrar libpulse.
+  PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig${EXTRA_PKG_CONFIG_LIBDIR:+:$EXTRA_PKG_CONFIG_LIBDIR}" PKG_CONFIG_PATH="" \
   cmake -S "$src" -B "$WORK/$name" -G "Unix Makefiles" "${CMAKE_ARGS[@]}" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_FIND_ROOT_PATH="$PREFIX" \

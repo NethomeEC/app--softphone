@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=LibreVoice
+GenericName=SIP Softphone
+GenericName[es]=Softphone SIP
+GenericName[pt]=Softphone SIP
+GenericName[fr]=Softphone SIP
+GenericName[de]=SIP-Softphone
+GenericName[it]=Softphone SIP
+Comment=Free SIP softphone without ads or tracking
+Comment[es]=Softphone SIP libre, sin publicidad y sin rastreo
+Comment[pt]=Softphone SIP livre, sem anúncios e sem rastreamento
+Comment[fr]=Softphone SIP libre, sans publicité ni pistage
+Comment[de]=Freies SIP-Softphone ohne Werbung und ohne Tracking
+Comment[it]=Softphone SIP libero, senza pubblicità e senza tracciamento
+Exec=librevoice
+Icon=ec.nethome.librevoice
+Terminal=false
+Categories=Network;Telephony;
+Keywords=SIP;VoIP;phone;call;softphone;
+StartupWMClass=ec.nethome.librevoice
+StartupNotify=true

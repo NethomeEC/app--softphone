@@ -7,7 +7,8 @@ cifrar) e imprime "INVITE-REPLY <código>" por cada respuesta; si se contesta, c
 a los --bye-after segundos (5 por defecto).
 REFER (transferencia ciega): responde 202 y notifica el resultado como Asterisk: 404 si el
 destino es "404", 200 en otro caso. Imprime "REFER-TO <uri>" y "NOTIFY-REPLY <código>".
-Uso: python3 fake_registrar.py <cert.pem> <key.pem> <puerto> [--invite] [--bye-after N]
+--invite-after N: segundos entre el registro y la llamada (3 por defecto).
+Uso: python3 fake_registrar.py <cert.pem> <key.pem> <puerto> [--invite] [--invite-after N] [--bye-after N]
 """
 import re
 import socket
@@ -35,8 +36,12 @@ def reply(h, code, reason, extra=""):
     ).encode()
 
 
-INVITE_DELAY = 3.0
-BYE_AFTER = float(sys.argv[sys.argv.index("--bye-after") + 1]) if "--bye-after" in sys.argv else 5.0
+def _opt(name, default):
+    return float(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
+
+
+INVITE_DELAY = _opt("--invite-after", 3.0)
+BYE_AFTER = _opt("--bye-after", 5.0)
 
 
 def notify_refer(conn, h, port, n, frag, final, fallback):

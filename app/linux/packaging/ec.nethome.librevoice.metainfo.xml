@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>ec.nethome.librevoice</id>
+  <name>LibreVoice</name>
+  <summary>Free SIP softphone without ads or tracking</summary>
+  <summary xml:lang="es">Softphone SIP libre, sin publicidad y sin rastreo</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <developer id="ec.nethome">
+    <name>Telecomunicaciones Nethome Cía. Ltda.</name>
+  </developer>
+  <description>
+    <p>LibreVoice is a standard SIP client: configure your account and call through any PBX or VoIP provider
+      (Asterisk/FreePBX, 3CX and others). It only talks to the SIP server you configure: no ads, no analytics,
+      no accounts.</p>
+    <p xml:lang="es">LibreVoice es un cliente SIP estándar: configura tu cuenta y llama con cualquier PBX o proveedor
+      VoIP (Asterisk/FreePBX, 3CX y otros). Sólo habla con el servidor SIP que configuras: sin anuncios, sin
+      analíticas y sin cuentas.</p>
+    <ul>
+      <li>UDP, TCP and TLS with certificate verification</li>
+      <li>SRTP encrypted audio, Opus and G.711</li>
+      <li>Call history, contacts, blind transfer, DTMF, hold and mute</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">ec.nethome.librevoice.desktop</launchable>
+  <url type="vcs-browser">https://github.com/NethomeEC/app--softphone</url>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <internet>always</internet>
+  </requires>
+  <releases>
+    <release version="1.0.0" date="2026-12-18" type="development"/>
+  </releases>
+</component>

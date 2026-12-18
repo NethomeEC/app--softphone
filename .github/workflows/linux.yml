@@ -1,0 +1,89 @@
+# Paquetes de Linux (.deb y .rpm) para x86_64 y arm64. Ver docs/adr/0002-desktop-distribution.md.
+# Cada arquitectura compila en su runner nativo (Flutter no compila Linux de forma cruzada). Base Ubuntu 22.04:
+# glibc 2.35 (Debian 12, Ubuntu 22.04+, Fedora 36+). Sólo genera artefactos: no publica nada.
+name: linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    # También al cambiar lo que afecta al build de Linux (workflow_dispatch sólo existe en la rama por defecto).
+    paths:
+      - .github/workflows/linux.yml
+      - scripts/build-deps-linux.sh
+      - scripts/build-linux.sh
+      - scripts/package-linux.sh
+      - scripts/lib-deps.sh
+      - scripts/fetch-sources.sh
+      - scripts/versions.env
+      - core/baresip-sys/**
+      - app/linux/**
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    name: build (${{ matrix.arch }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Paquetes del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang cmake ninja-build pkg-config perl \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libpulse-dev libsecret-1-dev dpkg-dev rpm xvfb
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Flutter
+        run: |
+          source scripts/versions.env
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --disable-analytics
+          "$RUNNER_TEMP/flutter/bin/flutter" precache --linux
+
+      - name: Caché de dependencias nativas
+        uses: actions/cache@v4
+        with:
+          path: third_party/build/linux-${{ matrix.arch }}
+          key: linux-deps-${{ matrix.arch }}-${{ hashFiles('scripts/versions.env', 'scripts/lib-deps.sh', 'scripts/build-deps-linux.sh', 'scripts/fetch-sources.sh') }}
+
+      - name: Build y paquetes
+        run: scripts/build-linux.sh "$PWD/dist"
+
+      - name: Prueba de instalación y arranque (Ubuntu 22.04)
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          set +e
+          xvfb-run -a timeout 20 librevoice
+          status=$?
+          set -e
+          # 124 = seguía abierta al cumplirse el tiempo: arrancó sin fallar.
+          [ "$status" -eq 124 ] || { echo "librevoice terminó con $status"; exit 1; }
+
+      - name: Prueba de instalación en otras distros
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" debian:12 sh -ec \
+            'apt-get update -qq && apt-get install -y -qq /dist/*.deb >/dev/null && dpkg -s librevoice | head -2'
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:41 sh -ec \
+            'dnf install -y -q /dist/*.rpm && rpm -q librevoice'
+          docker run --rm -v "$PWD/dist:/dist:ro" opensuse/tumbleweed sh -ec \
+            'zypper -q --non-interactive --no-gpg-checks install --allow-unsigned-rpm /dist/*.rpm && rpm -q librevoice'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: librevoice-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error

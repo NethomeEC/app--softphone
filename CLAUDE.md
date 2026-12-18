@@ -50,8 +50,12 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
   integration_test/            tests con el motor real; test_stores.dart aísla los datos del usuario
   lib/src/rust/                GENERADO por flutter_rust_bridge_codegen: no editar a mano
   assets/certs/cacert.pem      bundle de CAs de Mozilla que se pasa a OpenSSL en todas las plataformas
+  linux/packaging/             .desktop y metainfo de AppStream (paquetes .deb/.rpm, futuro Flathub)
+  macos/Release/               ExportOptions de la Mac App Store
 scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
-                               test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py
+                               test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py,
+                               release-macos-appstore.sh, build-linux.sh + package-linux.sh (.deb/.rpm)
+.github/workflows/linux.yml    CI de Linux (x86_64 y arm64): build, paquetes y prueba de instalación; sólo artefactos
 third_party/                   (ignorado en git) src/ (fuentes), build/<destino>/ (OpenSSL + Opus + libre + baresip)
 ```
 
@@ -67,7 +71,7 @@ Objetivo: el máximo de dispositivos salvo TV, relojes y coches.
 | iOS / iPadOS | iPhone, iPad (universal, todas las orientaciones en iPad) | arm64; simulador arm64 + x86_64 | 15.0 | `audiounit` (VoiceProcessingIO: AEC del sistema) | ✅ compila |
 | Android | teléfonos, tablets, plegables, Chromebooks (touchscreen/telefonía no obligatorios) | arm64-v8a, armeabi-v7a, x86_64 (+x86 sólo para que compile) | API 28 (9.0) | `aaudio` (preset voz: AEC del sistema) | ✅ compila |
 | Windows | PC | x86_64, arm64 | 10 | `wasapi` | ⏳ requiere host Windows / CI |
-| Linux | PC | x86_64, arm64 | — | `pulse` | ⏳ requiere host Linux / CI |
+| Linux | PC | x86_64, arm64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | `pulse` (PulseAudio o PipeWire) | ⏳ scripts y CI listos, sin probar todavía |
 
 Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`setInputPreset` (28+); `opensles` no pide el preset de voz y no tendría cancelación de eco.
 
@@ -91,11 +95,13 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 - Idiomas: es, en, pt, fr, de, it.
 - Logs con `Authorization`, `Proxy-Authorization` y `a=crypto` redactados; pantalla de logs con todo el texto seleccionable y "Copiar todo".
 
-**1.0 (para tiendas)**
+**1.0 (para tiendas)** (distribución de escritorio: `docs/adr/0002-desktop-distribution.md`)
 - Probar llamadas reales con audio en Android e iOS (altavoz, Bluetooth, eco) contra una PBX.
 - Android: pedir exención de optimización de batería (Doze) para el modo segundo plano; revisar en Play la justificación del servicio `specialUse`.
 - iOS: `NSMicrophoneUsageDescription` traducido (`InfoPlist.strings` por idioma: hay que añadirlos al proyecto de Xcode). CallKit no se permite en China: excluir ese país o desactivarlo allí.
-- Fichas de tienda, política de privacidad, capturas, icono.
+- Fichas de tienda, política de privacidad, capturas, **icono** (macOS y Linux siguen con el de Flutter: App Review lo rechaza).
+- Mac App Store: preparada (sandbox, `PrivacyInfo.xcprivacy`, permisos traducidos en `InfoPlist.strings`, categoría). Falta: registrar la app en App Store Connect, certificado "Mac Installer Distribution" y perfil (los crea `--allow-provisioning`), cuestionario de cifrado y luego `ITSAppUsesNonExemptEncryption`.
+- Linux: primera ejecución del workflow; correo público para el campo Maintainer de los paquetes.
 
 **Después**
 - Push en iOS (pasarela RFC 8599 o servicio propio) para recibir con la app cerrada.
@@ -158,6 +164,7 @@ cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -
 # Pruebas sin PBX real (registrar TLS local en Python): registro, OPTIONS y llamada entrante
 ./scripts/test-registration.sh
 ./scripts/test-transfer.sh                                          # transferencia ciega (404 y correcta)
+./scripts/screenshots.sh emulator-5554|macos                        # capturas de todas las pantallas con datos de ejemplo
 ./scripts/test-android-incoming.sh emulator-5554 [reject|answer]   # Telecom, notificación, altavoz
 #   iOS/macOS: flutter test integration_test/incoming_call_test.dart -d <id> --dart-define=FAKE_PBX_CA=<pem base64> ...
 #   (FAKE_PBX_TRANSFER=true prueba la transferencia; el registrar con --invite --bye-after 30)
@@ -173,6 +180,11 @@ cd app && flutter run -d macos
 cd app && flutter test integration_test -d macos # arranca el motor SIP real (también -d <emulador|simulador>)
 cd app && flutter build apk --release
 cd app && flutter build ios --simulator --debug
+
+# Distribución (nada se publica sin confirmación explícita)
+./scripts/release-macos-appstore.sh --archive-only   # archiva y comprueba (firma de desarrollo, no toca la cuenta)
+./scripts/release-macos-appstore.sh --allow-provisioning [--build-number N] [--upload]   # .pkg / subida
+./scripts/build-linux.sh                              # en Ubuntu 22.04 (o el workflow `linux`): .deb y .rpm
 ```
 
 Emuladores de prueba creados para el proyecto (sin bloqueo de pantalla): `Softphone_Phone_API_36`, `Softphone_Tablet_API_36`.
@@ -188,7 +200,7 @@ Gotchas:
 - El AVD `Medium_Phone_API_36` del equipo tiene PIN: con el usuario bloqueado (`RUNNING_LOCKED`) no arranca ninguna app. Usar los AVD `Softphone_*`.
 - Simuladores iOS: la herramienta de simulador pide acceso por dispositivo; sin acceso no se usa por otra vía.
 - Sandbox macOS: entitlements `network.client`, `network.server` (RTP entrante), `device.audio-input` y `personal-information.addressbook` (contactos); `NSMicrophoneUsageDescription` y `NSContactsUsageDescription` en Info.plist.
-- Contraseña en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo.
+- Contraseña en macOS: `flutter_secure_storage` con `usesDataProtectionKeychain: false` mientras la app no esté firmada con equipo. Firmada "ad hoc" (por defecto), la firma cambia en cada compilación y el llavero vuelve a pedir permiso en cada arranque: copiar `macos/Runner/Configs/Signing.local.xcconfig.example` a `Signing.local.xcconfig` (ignorado por git) con el equipo y pulsar "Permitir siempre" una vez.
 - Verificación TLS: la app copia `assets/certs/cacert.pem` (Mozilla) al directorio de soporte en cada arranque y lo pasa al motor, en todas las plataformas.
 - Permiso de micrófono: `permission_handler` en Android/iOS antes de llamar/contestar (Podfile define `PERMISSION_MICROPHONE=1`). Si ya está concedido no se pide (al contestar desde segundo plano no hay actividad).
 - Android: con ConnectionService autogestionado el sistema no hace sonar nada: timbre y notificación los pone la app. Contestar desde la notificación abre la actividad (así el micrófono y el servicio `phoneCall|microphone` están permitidos).
@@ -198,6 +210,9 @@ Gotchas:
 - Registrar de prueba: el SDP anuncia `203.0.113.10`; con `127.0.0.1` baresip no encuentra dirección local y responde 500. En el emulador se usa `adb reverse` y `localhost`.
 
 ## Publicación
+
+- Escritorio (ADR 0002): Mac App Store, Microsoft Store y Flathub como canal principal; GitHub Releases con `.dmg`, instaladores, `.deb`, `.rpm` y AppImage. Sin repos apt/dnf propios ni actualizador automático.
+- Linux: se compila en Ubuntu 22.04 (cada arquitectura en su runner: Flutter no compila Linux de forma cruzada). Instala en `/opt/librevoice` + `/usr/bin/librevoice`; las dependencias las calculan `dpkg-shlibdeps` y `rpmbuild` (por soname). libpulse, GTK y libsecret son LGPL pero del sistema y enlazadas dinámicamente: no afectan a la regla de no añadir dependencias GPL/LGPL.
 
 - Cuentas de organización de Nethome en Apple Developer Program y Google Play Console (ya existen). Publicar siempre con confirmación explícita.
 - iOS: declarar cifrado estándar (TLS/SRTP) en App Store Connect; cuenta SIP de prueba para la revisión de Apple; modo de fondo `voip` sólo cuando haya PushKit + CallKit.
