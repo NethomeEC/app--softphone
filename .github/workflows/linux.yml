@@ -87,3 +87,40 @@ jobs:
           name: librevoice-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # Al etiquetar vX.Y.Z: release en BORRADOR con los paquetes y SHA256SUMS. No es pública hasta que alguien la
+  # publique a mano en GitHub (Releases › Edit › Publish). Tags con guion (v1.0.0-rc.1) se marcan como pre-release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: librevoice-linux-*
+          path: dist
+          merge-multiple: true
+
+      - name: Versión del tag = versión de pubspec.yaml
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          v="${TAG#v}"; v="${v%%-*}"
+          ls dist | grep -q "librevoice_${v}-" \
+            || { echo "el tag $TAG no coincide con la versión de los paquetes:"; ls dist; exit 1; }
+
+      - name: Sumas SHA-256
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Release en borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          pre=""
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft $pre \
+            --title "LibreVoice ${TAG#v}" --generate-notes

@@ -188,6 +188,8 @@ cd app && flutter build ios --simulator --debug
 ./scripts/release-macos-appstore.sh --archive-only   # archiva y comprueba (firma de desarrollo, no toca la cuenta)
 ./scripts/release-macos-appstore.sh --allow-provisioning [--build-number N] [--upload]   # .pkg / subida
 ./scripts/build-linux.sh                              # en Ubuntu 22.04 (o el workflow `linux`): .deb y .rpm
+git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1       # CI: release en BORRADOR con .deb/.rpm + SHA256SUMS
+#   (el tag debe coincidir con `version:` de pubspec.yaml; con guion = pre-release). Se hace pública a mano en GitHub.
 ```
 
 Emuladores de prueba creados para el proyecto (sin bloqueo de pantalla): `Softphone_Phone_API_36`, `Softphone_Tablet_API_36`.
@@ -215,6 +217,7 @@ Gotchas:
 ## Publicación
 
 - Escritorio (ADR 0002): Mac App Store, Microsoft Store y Flathub como canal principal; GitHub Releases con `.dmg`, instaladores, `.deb`, `.rpm` y AppImage. Sin repos apt/dnf propios ni actualizador automático.
+- Binarios públicos: GitHub Releases (sin cuenta, sin caducidad). Los artifacts de Actions no sirven: piden sesión y caducan a los 90 días. El repo es público desde 2026-12-18.
 - Linux: se compila en Ubuntu 22.04 (cada arquitectura en su runner: Flutter no compila Linux de forma cruzada). Instala en `/opt/librevoice` + `/usr/bin/librevoice`; las dependencias las calculan `dpkg-shlibdeps` y `rpmbuild` (por soname). libpulse, GTK y libsecret son LGPL pero del sistema y enlazadas dinámicamente: no afectan a la regla de no añadir dependencias GPL/LGPL.
 
 - Cuentas de organización de Nethome en Apple Developer Program y Google Play Console (ya existen). Publicar siempre con confirmación explícita.

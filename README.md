@@ -1,3 +1,5 @@
+<p align="center"><img src="app/branding/icon-rounded.svg" width="112" alt=""></p>
+
 # LibreVoice
 
 **Softphone SIP libre, sin publicidad y sin rastreo** para Android, iPhone/iPad, macOS, Windows y Linux.
@@ -35,7 +37,23 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 | iOS / iPadOS | iPhone, iPad | iOS 15 | probado en simulador: registro y llamada entrante con CallKit |
 | macOS | Mac Apple Silicon e Intel | macOS 12 | probado: registro TLS y llamadas contra FreePBX; llamada entrante de prueba |
 | Windows | PC x64 / ARM64 | Windows 10 | pendiente |
-| Linux | PC x64 / ARM64 | — | pendiente |
+| Linux | PC x64 / ARM64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | paquetes `.deb`/`.rpm` generados y probados en CI (instalación y arranque); llamadas sin probar |
+
+## Descargas
+
+Los binarios se publican en [Releases](https://github.com/NethomeEC/app--softphone/releases) (todavía no hay ninguna
+versión publicada). Las versiones de móvil y de macOS llegarán por las tiendas; ver
+[ADR 0002](docs/adr/0002-desktop-distribution.md).
+
+Linux (x86_64 y arm64):
+
+```bash
+sudo apt install ./librevoice_<versión>_amd64.deb      # Debian / Ubuntu
+sudo dnf install ./librevoice-<versión>.x86_64.rpm     # Fedora (openSUSE: zypper install)
+```
+
+Cada versión incluye `SHA256SUMS` para comprobar las descargas: `sha256sum -c SHA256SUMS --ignore-missing`.
+
 
 ## Privacidad
 
@@ -79,6 +97,7 @@ Requisitos (macOS): Xcode, Android SDK + NDK, Flutter, Rust (`rustup`), CMake, C
 ./scripts/build-deps-macos.sh
 ./scripts/build-deps-ios.sh
 ./scripts/build-deps-android.sh
+./scripts/build-deps-linux.sh        # en Linux (Ubuntu 22.04)
 
 # Núcleo Rust
 cd core && cargo test --workspace
@@ -87,6 +106,9 @@ cd core && cargo test --workspace
 cd app && flutter run -d macos
 ```
 
+Linux completo (dependencias, app y paquetes `.deb`/`.rpm`): `./scripts/build-linux.sh` en Ubuntu 22.04; el CI
+([`.github/workflows/linux.yml`](.github/workflows/linux.yml)) lo hace para x86_64 y arm64.
+
 Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.md).
 
 ## Hoja de ruta
@@ -94,7 +116,8 @@ Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.
 **1.0 (tiendas)**
 - Pruebas de audio real en teléfonos (altavoz, Bluetooth, eco) y ajustes finales.
 - Android: exención de optimización de batería para el modo segundo plano.
-- Fichas de tienda, política de privacidad, capturas e icono.
+- Fichas de tienda, política de privacidad y capturas.
+- Mac App Store, Microsoft Store y Flathub; binarios de Linux en Releases.
 
 **Después**
 - Notificaciones push en iPhone/iPad para recibir llamadas con la app cerrada.
@@ -102,7 +125,7 @@ Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.
 - Transferencia atendida, segunda llamada y conferencia a tres.
 - Buzón de voz (MWI), G.722 y orden de codecs.
 - Aprovisionamiento por código QR.
-- Windows y Linux; integración de escritorio (bandeja, notificaciones, enlaces `sip:`/`tel:`).
+- Windows; integración de escritorio (bandeja, notificaciones, enlaces `sip:`/`tel:`).
 
 ## Pruebas
 
@@ -113,6 +136,12 @@ Sin centralita real: `scripts/testing/fake_registrar.py` es un registrar SIP mí
 ./scripts/test-android-incoming.sh emulator-5554     # Android: Telecom, notificación y rechazo
 ./scripts/test-android-incoming.sh emulator-5554 answer   # contestar, altavoz y colgar remoto
 ```
+
+## Contribuir
+
+*Issues* y *pull requests* son bienvenidos. Código, identificadores y commits en inglés; documentación en español.
+Antes de enviar: `cargo fmt`, `cargo clippy -- -D warnings`, `dart format --line-length 100` y `flutter analyze`.
+No se aceptan dependencias GPL/LGPL/AGPL (impiden publicar en la App Store).
 
 ## Licencia
 
