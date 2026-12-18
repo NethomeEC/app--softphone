@@ -55,8 +55,12 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
 scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
                                test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py,
                                release-macos-appstore.sh, build-linux.sh + package-linux.sh (.deb/.rpm),
+                               build-macos.sh (.dmg, firma y notarización opcionales), build-windows.sh (.zip),
                                generate-icons.py (icono de todas las plataformas; maestros SVG en app/branding/)
 .github/workflows/linux.yml    CI de Linux (x86_64 y arm64): build, paquetes y prueba de instalación; sólo artefactos
+.github/workflows/macos.yml    CI de macOS: app universal y .dmg; firma/notariza si hay secrets de Developer ID
+.github/workflows/windows.yml  CI de Windows (MSVC): app y .zip
+.github/workflows/release.yml  al etiquetar v*: llama a los tres y crea la release en BORRADOR con todo
 third_party/                   (ignorado en git) src/ (fuentes), build/<destino>/ (OpenSSL + Opus + libre + baresip)
 ```
 
@@ -68,10 +72,10 @@ Objetivo: el máximo de dispositivos salvo TV, relojes y coches.
 
 | Plataforma | Dispositivos | Arquitecturas | Mínimo | Módulo de audio | Estado |
 |---|---|---|---|---|---|
-| macOS | Mac | arm64, x86_64 | 12.0 | `coreaudio` (lista/elige dispositivos) | ✅ compila y pasa el test de integración |
+| macOS | Mac | arm64, x86_64 (app universal) | 12.0 | `coreaudio` (lista/elige dispositivos) | ✅ compila y pasa el test de integración; .dmg en CI (sin firmar hasta tener Developer ID) |
 | iOS / iPadOS | iPhone, iPad (universal, todas las orientaciones en iPad) | arm64; simulador arm64 + x86_64 | 15.0 | `audiounit` (VoiceProcessingIO: AEC del sistema) | ✅ compila |
 | Android | teléfonos, tablets, plegables, Chromebooks (touchscreen/telefonía no obligatorios) | arm64-v8a, armeabi-v7a, x86_64 (+x86 sólo para que compile) | API 28 (9.0) | `aaudio` (preset voz: AEC del sistema) | ✅ compila |
-| Windows | PC | x86_64, arm64 | 10 | `wasapi` | ⏳ requiere host Windows / CI |
+| Windows | PC | x86_64 (arm64 pendiente) | 10 | `wasapi` | ✅ compila con MSVC en CI y arranca; .zip portable sin firmar (sin probar llamadas) |
 | Linux | PC | x86_64, arm64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | `pulse` (PulseAudio o PipeWire) | ✅ compila en CI; .deb/.rpm instalan y arrancan (sin probar llamadas) |
 
 Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`setInputPreset` (28+); `opensles` no pide el preset de voz y no tendría cancelación de eco.
@@ -192,9 +196,19 @@ cd app && flutter build ios --simulator --debug
 ./scripts/release-macos-appstore.sh --archive-only   # archiva y comprueba (firma de desarrollo, no toca la cuenta)
 ./scripts/release-macos-appstore.sh --allow-provisioning [--build-number N] [--upload]   # .pkg / subida
 ./scripts/build-linux.sh                              # en Ubuntu 22.04 (o el workflow `linux`): .deb y .rpm
-git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1       # CI: release en BORRADOR con .deb/.rpm + SHA256SUMS
+./scripts/build-macos.sh                              # .dmg universal; firma con MACOS_SIGN_IDENTITY + DEVELOPMENT_TEAM,
+#   notariza con NOTARY_KEY_PATH/NOTARY_KEY_ID/NOTARY_ISSUER_ID (en CI: secrets MACOS_CERT_P12, MACOS_CERT_PASSWORD,
+#   NOTARY_API_KEY, NOTARY_KEY_ID, NOTARY_ISSUER_ID). Sin firma sale "-unsigned" y no va a la release.
+./scripts/build-windows.sh                            # Git Bash con entorno de Visual Studio (o el workflow `windows`): .zip
+git tag v1.0.0-rc.1 && git push origin v1.0.0-rc.1       # CI (release.yml): release en BORRADOR con Linux, Windows,
+#   macOS (sólo si salió firmado) + SHA256SUMS
 #   (el tag debe coincidir con `version:` de pubspec.yaml; con guion = pre-release). Se hace pública a mano en GitHub.
 ```
+
+Windows (MSVC, en `build-deps-windows.sh`/`build-windows.sh`): el shim usa los hilos de libre (`thrd_*`, `mtx_*`), no pthread;
+Git Bash trae su propio `link.exe` en `/usr/bin`, así que los scripts ponen delante el directorio de `cl.exe`; opciones de
+`nmake` con `-` (Git Bash convierte `/nologo` en ruta); OpenSSL con el perl de Strawberry y `no-asm`, copiado como
+`ssl.lib`/`crypto.lib`; las `-D` de baresip llegan con comillas escapadas (`build.rs` las limpia); hace falta `shell32`.
 
 Emuladores de prueba creados para el proyecto (sin bloqueo de pantalla): `Softphone_Phone_API_36`, `Softphone_Tablet_API_36`.
 

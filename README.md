@@ -37,14 +37,18 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 | Android | teléfonos, tablets, plegables, Chromebooks | Android 9 (API 28) | probado en emulador: registro, llamada entrante, notificación, altavoz |
 | iOS / iPadOS | iPhone, iPad | iOS 15 | probado en simulador: registro y llamada entrante con CallKit |
 | macOS | Mac Apple Silicon e Intel | macOS 12 | probado: registro TLS y llamadas contra FreePBX; llamada entrante de prueba |
-| Windows | PC x64 / ARM64 | Windows 10 | pendiente |
+| Windows | PC x64 | Windows 10 | compila y arranca en CI (`.zip` portable, sin firmar); llamadas sin probar |
 | Linux | PC x64 / ARM64 | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36+) | paquetes `.deb`/`.rpm` generados y probados en CI (instalación y arranque); llamadas sin probar |
 
 ## Descargas
 
-Los binarios se publican en [Releases](https://github.com/NethomeEC/app--softphone/releases) (todavía no hay ninguna
-versión publicada). Las versiones de móvil y de macOS llegarán por las tiendas; ver
-[ADR 0002](docs/adr/0002-desktop-distribution.md).
+Los binarios se publican en [Releases](https://github.com/NethomeEC/app--softphone/releases). Las versiones de móvil
+llegarán por las tiendas; ver [ADR 0002](docs/adr/0002-desktop-distribution.md).
+
+- **Windows (x64):** `LibreVoice-<versión>-windows-x64.zip`. Descomprimir y abrir `librevoice.exe`. Aún sin firma de
+  código: Windows SmartScreen avisa la primera vez ("Más información › Ejecutar de todas formas").
+- **macOS (Apple Silicon e Intel):** `LibreVoice-<versión>.dmg`, firmado y notarizado. Sólo se publica cuando está
+  firmado; mientras tanto, la Mac App Store.
 
 Linux (x86_64 y arm64):
 
