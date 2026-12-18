@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/licenses.dart';
 import 'core/softphone_controller.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'src/rust/frb_generated.dart';
@@ -9,6 +10,7 @@ import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerThirdPartyLicenses();
   await RustLib.init();
   final controller = SoftphoneController();
   runApp(SoftphoneApp(controller: controller));

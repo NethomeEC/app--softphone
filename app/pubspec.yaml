@@ -79,6 +79,8 @@ flutter:
   assets:
     # Bundle de CAs de Mozilla (vía Homebrew ca-certificates) para verificar TLS en todas las plataformas.
     - assets/certs/cacert.pem
+    # Avisos de licencia de baresip, libre, OpenSSL, Opus y crates de Rust (scripts/third-party-licenses.py).
+    - assets/licenses/third_party.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

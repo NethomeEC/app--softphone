@@ -149,6 +149,8 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
 
 **MPL-2.0** (copyleft por archivo, compatible con App Store y Google Play). Dependencias: baresip/libre BSD-3, OpenSSL Apache-2.0, Opus BSD-3, Flutter BSD-3, flutter_rust_bridge MIT, plugins de Flutter BSD/MIT. **No añadir dependencias GPL/LGPL/AGPL** (rompen la publicación en App Store); revisar la licencia de cada dependencia nueva.
 
+Avisos de terceros: los de baresip, libre, OpenSSL, Opus, el almacén de CAs de Mozilla y los crates de Rust van en `app/assets/licenses/third_party.json` y la app los registra en `LicenseRegistry` (Ajustes › Acerca de › Ver licencias; los de los paquetes de Flutter los añade Flutter). Regenerarlo con `python3 scripts/third-party-licenses.py` al cambiar `versions.env` o `Cargo.lock`: las licencias BSD/MIT/Apache exigen distribuir el aviso con el binario.
+
 ## Comandos
 
 Entorno (macOS arm64): Rust vía Homebrew `rustup` (**añadir `/opt/homebrew/opt/rustup/bin` y `~/.cargo/bin` al PATH**), Flutter 3.47, Xcode 27, CocoaPods, CMake, `flutter_rust_bridge_codegen` 2.13, NDK `28.2.13676358`.
