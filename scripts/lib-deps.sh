@@ -111,7 +111,17 @@ build_baresip() {
   if [[ -f "$WORK/baresip/libbaresip.a" ]]; then
     cp "$WORK/baresip/libbaresip.a" "$PREFIX/lib/"
   else
-    cp "$WORK/baresip/baresip.lib" "$PREFIX/lib/" # MSVC
+    # MSVC: el nombre y la carpeta varían según el generador; se instala como baresip.lib (lo que enlaza
+    # baresip-sys). Igual con libre (re.lib).
+    local lib
+    lib="$(find "$WORK/baresip" -maxdepth 3 -iname '*baresip*.lib' | head -1)"
+    [[ -n "$lib" ]] || { echo "no se encontró la librería de baresip:" >&2; find "$WORK/baresip" -maxdepth 2 -name '*.lib' >&2; return 1; }
+    cp "$lib" "$PREFIX/lib/baresip.lib"
+    if [[ ! -f "$PREFIX/lib/re.lib" ]]; then
+      lib="$(find "$PREFIX/lib" -maxdepth 1 -iname '*re*.lib' ! -iname '*baresip*' | head -1)"
+      [[ -n "$lib" ]] && cp "$lib" "$PREFIX/lib/re.lib"
+    fi
+    ls "$PREFIX/lib"
   fi
   cp "$SRC/baresip/include/baresip.h" "$PREFIX/include/"
   # Guardamos las -D con las
