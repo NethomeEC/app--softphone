@@ -1,12 +1,13 @@
 /*
- * Shim C mínimo sobre la API pjsua.
+ * Shim C mínimo sobre baresip/libre.
  *
- * Rust sólo ve estas funciones y tipos planos; las estructuras de pjproject no
- * cruzan la frontera FFI. Todas las funciones registran el hilo llamante en
- * pjlib si hace falta, así que pueden llamarse desde cualquier hilo.
+ * Rust sólo ve estas funciones y tipos planos; las estructuras de baresip no cruzan la
+ * frontera FFI. baresip corre en un hilo propio (bucle re_main); cada función entra en él
+ * con re_thread_enter()/re_thread_leave(), así que pueden llamarse desde cualquier hilo.
+ * Los eventos se entregan en el hilo de baresip: el callback no debe bloquear ni volver a
+ * llamar a sp_*.
  *
- * Valores de retorno: 0 (PJ_SUCCESS) o un pj_status_t de error; el texto se
- * obtiene con sp_strerror().
+ * Valores de retorno: 0 o un código errno; el texto se obtiene con sp_strerror().
  */
 #ifndef SOFTPHONE_SHIM_H
 #define SOFTPHONE_SHIM_H
@@ -18,13 +19,21 @@ extern "C" {
 #endif
 
 enum sp_event_type {
-    SP_EV_REG_STATE     = 1, /* acc_id, code, state=1 si registrado, text=razón */
-    SP_EV_INCOMING_CALL = 2, /* acc_id, call_id, text=remote URI, text2=remote contact */
-    SP_EV_CALL_STATE    = 3, /* acc_id, call_id, state=pjsip_inv_state, code, text=razón */
+    SP_EV_REG_STATE     = 1, /* acc_id, code (SIP o 0), state=1 si registrado, text=razón */
+    SP_EV_INCOMING_CALL = 2, /* acc_id, call_id, text=URI remota, text2=nombre remoto */
+    SP_EV_CALL_STATE    = 3, /* acc_id, call_id, state=sp_call_state, code, text=razón */
     SP_EV_CALL_MEDIA    = 4, /* call_id, state=sp_media_state, secure=1 si SRTP activo */
-    SP_EV_TRANSPORT     = 5, /* state=1 conectado/0 desconectado, code=pj_status,
-                                text=host remoto, text2=errores de verificación TLS o NULL */
-    SP_EV_LOG           = 6, /* code=nivel, text=línea */
+    SP_EV_TRANSPORT     = 5, /* reservado */
+    SP_EV_LOG           = 6, /* code=nivel (1 error .. 5 mensajes SIP), text=línea */
+};
+
+enum sp_call_state {
+    SP_CALL_CALLING      = 1,
+    SP_CALL_INCOMING     = 2,
+    SP_CALL_EARLY        = 3,
+    SP_CALL_CONNECTING   = 4,
+    SP_CALL_CONFIRMED    = 5,
+    SP_CALL_DISCONNECTED = 6,
 };
 
 enum sp_media_state {
@@ -52,17 +61,15 @@ typedef void (*sp_event_cb)(const sp_event *ev, void *user_data);
 typedef struct sp_config {
     const char *user_agent;  /* NULL = por defecto */
     const char *ca_file;     /* bundle PEM de CAs para verificar el servidor TLS (obligatorio) */
-    const char *stun_server; /* "host:puerto" o NULL */
-    int log_level;           /* 0..6 */
+    int log_level;           /* 0 nada, 1 errores, 2 avisos, 3 info, 4 debug, 5 + mensajes SIP */
 } sp_config;
 
 typedef struct sp_account {
-    const char *id_uri;       /* "\"Nombre\" <sip:ext@host>" */
-    const char *registrar;    /* "sip:host:5061;transport=tls" */
-    const char *proxy;        /* "sip:host:5061;transport=tls;lr" */
-    const char *username;
-    const char *password;
-    int reg_timeout;          /* segundos */
+    /* Cuenta en formato baresip SIN contraseña, p. ej.
+     * "\"Nombre\" <sip:1001@pbx.example.com;transport=tls>;regint=300;mediaenc=srtp-mand".
+     * La construye y valida softphone-core. */
+    const char *aor;
+    const char *password; /* se asigna aparte para no pasar por el parser de la cadena */
 } sp_account;
 
 int  sp_init(const sp_config *cfg, sp_event_cb cb, void *user_data);
@@ -80,6 +87,8 @@ int  sp_call_set_mute(int call_id, int mute);
 int  sp_call_dtmf(int call_id, const char *digits);
 void sp_hangup_all(void);
 
+/* Dispositivos de audio: lista unificada de entradas y salidas por nombre. En móvil hay
+ * un único dispositivo "por defecto" (el sistema decide la ruta). */
 int  sp_audio_dev_count(void);
 int  sp_audio_dev_info(int index, char *name, size_t name_len, int *input_count, int *output_count);
 int  sp_audio_set_devs(int capture_dev, int playback_dev);

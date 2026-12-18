@@ -1,4 +1,4 @@
-package ec.nethome.nethome_softphone
+package ec.nethome.librevoice
 
 import io.flutter.embedding.android.FlutterActivity
 

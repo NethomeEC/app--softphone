@@ -11,7 +11,7 @@ part 'softphone.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `account`, `convert`, `with_state`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Arranca el motor SIP y envía sus eventos a `sink`. Idempotente si ya está iniciado.
 Stream<SipEvent> startEngine({required int logLevel, String? caFile}) =>
@@ -90,27 +90,51 @@ enum MediaStatus { none, active, localHold, remoteHold, error }
 enum RegState { registered, unregistered, failed }
 
 class SipAccount {
+  /// Dominio o servidor SIP.
   final String host;
+
+  /// 0 = automático (puerto del transporte o DNS SRV).
   final int port;
+  final SipTransport transport;
   final String extension_;
+
+  /// Usuario de autenticación si es distinto de la extensión.
+  final String? authUser;
   final String password;
   final String? displayName;
+
+  /// `host[:puerto]`.
+  final String? outboundProxy;
+  final SrtpPolicy srtp;
+
+  /// `host[:puerto]`.
+  final String? stunServer;
 
   const SipAccount({
     required this.host,
     required this.port,
+    required this.transport,
     required this.extension_,
+    this.authUser,
     required this.password,
     this.displayName,
+    this.outboundProxy,
+    required this.srtp,
+    this.stunServer,
   });
 
   @override
   int get hashCode =>
       host.hashCode ^
       port.hashCode ^
+      transport.hashCode ^
       extension_.hashCode ^
+      authUser.hashCode ^
       password.hashCode ^
-      displayName.hashCode;
+      displayName.hashCode ^
+      outboundProxy.hashCode ^
+      srtp.hashCode ^
+      stunServer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -119,9 +143,14 @@ class SipAccount {
           runtimeType == other.runtimeType &&
           host == other.host &&
           port == other.port &&
+          transport == other.transport &&
           extension_ == other.extension_ &&
+          authUser == other.authUser &&
           password == other.password &&
-          displayName == other.displayName;
+          displayName == other.displayName &&
+          outboundProxy == other.outboundProxy &&
+          srtp == other.srtp &&
+          stunServer == other.stunServer;
 }
 
 @freezed
@@ -133,8 +162,11 @@ sealed class SipEvent with _$SipEvent {
     required int code,
     required String reason,
   }) = SipEvent_Registration;
-  const factory SipEvent.incomingCall({required int callId, required String remote}) =
-      SipEvent_IncomingCall;
+  const factory SipEvent.incomingCall({
+    required int callId,
+    required String remote,
+    required String remoteName,
+  }) = SipEvent_IncomingCall;
   const factory SipEvent.callState({
     required int callId,
     required CallStatus state,
@@ -153,3 +185,8 @@ sealed class SipEvent with _$SipEvent {
   }) = SipEvent_Transport;
   const factory SipEvent.log({required int level, required String message}) = SipEvent_Log;
 }
+
+enum SipTransport { udp, tcp, tls }
+
+/// Cifrado del audio (SRTP/SDES).
+enum SrtpPolicy { disabled, optional, mandatory }

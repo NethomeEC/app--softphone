@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Compila OpenSSL, Opus y pjproject (estáticos) para Android.
+# Compila OpenSSL, Opus, libre y baresip (estáticos) para Android.
 #
 #   scripts/build-deps-android.sh [abi...]     # por defecto: arm64-v8a armeabi-v7a x86_64 x86
 #
 # Resultado: third_party/build/android-<abi>/{include,lib}
 # Requiere: Android NDK (versión en versions.env), CMake, make, perl.
-set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-source "$ROOT/scripts/versions.env"
+source "$(dirname "$0")/lib-deps.sh"
 
 NDK="${ANDROID_NDK_ROOT:-$HOME/Library/Android/sdk/ndk/$ANDROID_NDK_VERSION}"
 [[ -d "$NDK" ]] || { echo "NDK no encontrado en $NDK (define ANDROID_NDK_ROOT)" >&2; exit 1; }
@@ -17,9 +15,6 @@ case "$(uname -s)" in
   *) echo "host no soportado" >&2; exit 1 ;;
 esac
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG"
-JOBS="$(getconf _NPROCESSORS_ONLN)"
-
-"$ROOT/scripts/fetch-pjproject.sh"
 "$ROOT/scripts/fetch-sources.sh"
 
 ABIS=("$@")
@@ -35,48 +30,18 @@ for ABI in "${ABIS[@]}"; do
   esac
   PREFIX="$ROOT/third_party/build/android-$ABI"
   WORK="$ROOT/third_party/work/android-$ABI"
-  rm -rf "$WORK" && mkdir -p "$WORK" "$PREFIX"
+  rm -rf "$WORK" "$PREFIX" && mkdir -p "$WORK" "$PREFIX"
   echo "==> Android $ABI -> $PREFIX"
+  CMAKE_ARGS=(-DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake"
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$ANDROID_MIN_API")
 
-  # --- OpenSSL ---
-  (
-    mkdir -p "$WORK/openssl" && cd "$WORK/openssl"
-    export ANDROID_NDK_ROOT="$NDK" PATH="$TOOLCHAIN/bin:$PATH"
-    "$ROOT/third_party/src/openssl/Configure" "$OSSL_TARGET" "-D__ANDROID_API__=$ANDROID_MIN_API" \
-      no-shared no-tests no-apps no-docs no-ui-console no-engine \
-      --prefix="$PREFIX" --libdir=lib >/dev/null
-    make -j"$JOBS" build_libs >/dev/null
-    make install_dev >/dev/null
-  )
-
-  # --- Opus ---
-  cmake -S "$ROOT/third_party/src/opus" -B "$WORK/opus" -G "Unix Makefiles" \
-    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$ANDROID_MIN_API" \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
-    -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF >/dev/null
-  cmake --build "$WORK/opus" -j"$JOBS" >/dev/null
-  cmake --install "$WORK/opus" >/dev/null
-
-  # --- pjproject (copia del árbol: su build no admite compilar fuera del árbol) ---
-  rsync -a --exclude .git "$ROOT/third_party/pjproject/" "$WORK/pjproject/"
-  cp "$ROOT/scripts/config_site.h" "$WORK/pjproject/pjlib/include/pj/config_site.h"
-  (
-    cd "$WORK/pjproject"
-    export ANDROID_NDK_ROOT="$NDK" APP_PLATFORM="android-$ANDROID_MIN_API" TARGET_ABI="$ABI"
-    ./configure-android --use-ndk-cflags \
-      --prefix="$PREFIX" --with-ssl="$PREFIX" --with-opus="$PREFIX" \
-      --disable-video --disable-sdl --disable-ffmpeg --disable-v4l2 \
-      --disable-openh264 --disable-libyuv --disable-libwebrtc --disable-android-mediacodec \
-      >"$WORK/pjproject-configure.log"
-    # TLS y Opus son obligatorios: abortar si pjproject no los detectó.
-    grep -q "SSL support enabled" "$WORK/pjproject-configure.log" || { echo "pjproject sin TLS para $ABI" >&2; exit 1; }
-    grep -q "OPUS support enabled" "$WORK/pjproject-configure.log" || { echo "pjproject sin Opus para $ABI" >&2; exit 1; }
-    make dep >/dev/null
-    make -j"$JOBS" lib >/dev/null 2>"$WORK/pjproject-make.log" || { tail -30 "$WORK/pjproject-make.log"; exit 1; }
-    make install >/dev/null
-  )
+  ANDROID_NDK_ROOT="$NDK" PATH="$TOOLCHAIN/bin:$PATH" \
+    build_openssl "$OSSL_TARGET" "-D__ANDROID_API__=$ANDROID_MIN_API"
+  build_opus
+  build_re
+  # aaudio: API 28+, preset de voz (cancelación de eco del sistema).
+  build_baresip aaudio
 
   rm -rf "$WORK"
-  echo "    ok: $(ls "$PREFIX/lib" | wc -l | tr -d ' ') librerías"
+  echo "    ok: $(ls "$PREFIX/lib"/*.a | xargs -n1 basename | tr '\n' ' ')"
 done

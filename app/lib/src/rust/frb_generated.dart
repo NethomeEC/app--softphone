@@ -549,13 +549,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SipAccount dco_decode_sip_account(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5) throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 10) throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return SipAccount(
       host: dco_decode_String(arr[0]),
       port: dco_decode_u_16(arr[1]),
-      extension_: dco_decode_String(arr[2]),
-      password: dco_decode_String(arr[3]),
-      displayName: dco_decode_opt_String(arr[4]),
+      transport: dco_decode_sip_transport(arr[2]),
+      extension_: dco_decode_String(arr[3]),
+      authUser: dco_decode_opt_String(arr[4]),
+      password: dco_decode_String(arr[5]),
+      displayName: dco_decode_opt_String(arr[6]),
+      outboundProxy: dco_decode_opt_String(arr[7]),
+      srtp: dco_decode_srtp_policy(arr[8]),
+      stunServer: dco_decode_opt_String(arr[9]),
     );
   }
 
@@ -573,6 +578,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return SipEvent_IncomingCall(
           callId: dco_decode_i_32(raw[1]),
           remote: dco_decode_String(raw[2]),
+          remoteName: dco_decode_String(raw[3]),
         );
       case 2:
         return SipEvent_CallState(
@@ -598,6 +604,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       default:
         throw Exception("unreachable");
     }
+  }
+
+  @protected
+  SipTransport dco_decode_sip_transport(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SipTransport.values[raw as int];
+  }
+
+  @protected
+  SrtpPolicy dco_decode_srtp_policy(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SrtpPolicy.values[raw as int];
   }
 
   @protected
@@ -733,15 +751,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_host = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
+    var var_transport = sse_decode_sip_transport(deserializer);
     var var_extension_ = sse_decode_String(deserializer);
+    var var_authUser = sse_decode_opt_String(deserializer);
     var var_password = sse_decode_String(deserializer);
     var var_displayName = sse_decode_opt_String(deserializer);
+    var var_outboundProxy = sse_decode_opt_String(deserializer);
+    var var_srtp = sse_decode_srtp_policy(deserializer);
+    var var_stunServer = sse_decode_opt_String(deserializer);
     return SipAccount(
       host: var_host,
       port: var_port,
+      transport: var_transport,
       extension_: var_extension_,
+      authUser: var_authUser,
       password: var_password,
       displayName: var_displayName,
+      outboundProxy: var_outboundProxy,
+      srtp: var_srtp,
+      stunServer: var_stunServer,
     );
   }
 
@@ -759,7 +787,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 1:
         var var_callId = sse_decode_i_32(deserializer);
         var var_remote = sse_decode_String(deserializer);
-        return SipEvent_IncomingCall(callId: var_callId, remote: var_remote);
+        var var_remoteName = sse_decode_String(deserializer);
+        return SipEvent_IncomingCall(
+          callId: var_callId,
+          remote: var_remote,
+          remoteName: var_remoteName,
+        );
       case 2:
         var var_callId = sse_decode_i_32(deserializer);
         var var_state = sse_decode_call_status(deserializer);
@@ -788,6 +821,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       default:
         throw UnimplementedError('');
     }
+  }
+
+  @protected
+  SipTransport sse_decode_sip_transport(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SipTransport.values[inner];
+  }
+
+  @protected
+  SrtpPolicy sse_decode_srtp_policy(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SrtpPolicy.values[inner];
   }
 
   @protected
@@ -918,9 +965,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.host, serializer);
     sse_encode_u_16(self.port, serializer);
+    sse_encode_sip_transport(self.transport, serializer);
     sse_encode_String(self.extension_, serializer);
+    sse_encode_opt_String(self.authUser, serializer);
     sse_encode_String(self.password, serializer);
     sse_encode_opt_String(self.displayName, serializer);
+    sse_encode_opt_String(self.outboundProxy, serializer);
+    sse_encode_srtp_policy(self.srtp, serializer);
+    sse_encode_opt_String(self.stunServer, serializer);
   }
 
   @protected
@@ -932,10 +984,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_reg_state(state, serializer);
         sse_encode_u_16(code, serializer);
         sse_encode_String(reason, serializer);
-      case SipEvent_IncomingCall(callId: final callId, remote: final remote):
+      case SipEvent_IncomingCall(
+        callId: final callId,
+        remote: final remote,
+        remoteName: final remoteName,
+      ):
         sse_encode_i_32(1, serializer);
         sse_encode_i_32(callId, serializer);
         sse_encode_String(remote, serializer);
+        sse_encode_String(remoteName, serializer);
       case SipEvent_CallState(
         callId: final callId,
         state: final state,
@@ -966,6 +1023,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_u_8(level, serializer);
         sse_encode_String(message, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_sip_transport(SipTransport self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_srtp_policy(SrtpPolicy self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

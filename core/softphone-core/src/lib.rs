@@ -1,23 +1,23 @@
-//! API segura del softphone sobre pjsua.
+//! API segura del softphone sobre baresip.
 //!
-//! - Un único [`Engine`] por proceso (pjsua es un singleton).
-//! - Los eventos de pjsip llegan por un [`std::sync::mpsc::Receiver<Event>`]; el callback
-//!   C sólo convierte y envía, nunca bloquea.
-//! - Señalización sólo TLS con verificación de certificado; SRTP obligatorio.
+//! - Un único [`Engine`] por proceso (baresip es un singleton).
+//! - Los eventos llegan por un [`std::sync::mpsc::Receiver<Event>`]; el callback C sólo
+//!   convierte y envía, nunca bloquea.
+//! - Transporte por cuenta (UDP, TCP o TLS); TLS verifica siempre el certificado.
+//! - Política SRTP por cuenta: obligatoria (por defecto), opcional o desactivada.
 
 pub mod sip;
 
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
-use std::ptr;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Mutex;
 
-use pjsua_sys as ffi;
+use baresip_sys as ffi;
 
-pub use sip::DEFAULT_TLS_PORT;
+pub use sip::{DEFAULT_SIP_PORT, DEFAULT_TLS_PORT};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -29,8 +29,8 @@ pub enum Error {
     NoCaFile,
     #[error("cuenta desconocida: {0}")]
     UnknownAccount(i32),
-    #[error("error de pjsip ({status}): {message}")]
-    Pj { status: i32, message: String },
+    #[error("error del motor SIP ({status}): {message}")]
+    Sip { status: i32, message: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -46,30 +46,79 @@ pub struct EngineConfig {
     pub user_agent: String,
     /// Bundle PEM de CAs. `None` = buscar el del sistema.
     pub ca_file: Option<PathBuf>,
-    /// `host:puerto` del servidor STUN.
-    pub stun_server: Option<String>,
-    /// 0..=6 (pjlib). 4 incluye mensajes SIP.
+    /// 0 nada, 1 errores, 2 avisos, 3 info, 4 debug, 5 además los mensajes SIP.
     pub log_level: u8,
 }
 
 impl Default for EngineConfig {
     fn default() -> Self {
         Self {
-            user_agent: format!("Nethome Softphone/{}", env!("CARGO_PKG_VERSION")),
+            user_agent: format!("LibreVoice/{}", env!("CARGO_PKG_VERSION")),
             ca_file: None,
-            stun_server: None,
             log_level: 3,
         }
     }
 }
 
+/// Transporte de la señalización SIP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Transport {
+    Udp,
+    Tcp,
+    #[default]
+    Tls,
+}
+
+impl Transport {
+    pub fn default_port(self) -> u16 {
+        match self {
+            Transport::Tls => DEFAULT_TLS_PORT,
+            Transport::Udp | Transport::Tcp => DEFAULT_SIP_PORT,
+        }
+    }
+
+    pub(crate) fn param(self) -> &'static str {
+        match self {
+            Transport::Udp => "udp",
+            Transport::Tcp => "tcp",
+            Transport::Tls => "tls",
+        }
+    }
+}
+
+/// Cifrado del audio (SRTP con claves SDES en el SDP).
+///
+/// Sobre UDP/TCP las claves SDES viajan sin cifrar junto con la señalización: sólo TLS
+/// protege de verdad el audio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SrtpMode {
+    /// Sin SRTP (RTP en claro).
+    Disabled,
+    /// Ofrece SRTP y acepta RTP si el otro extremo no lo soporta.
+    Optional,
+    /// Sólo SRTP: si el otro extremo no lo acepta, la llamada falla.
+    #[default]
+    Mandatory,
+}
+
 #[derive(Clone)]
 pub struct AccountConfig {
+    /// Dominio o servidor SIP (registrar).
     pub host: String,
+    /// 0 = sin puerto en el URI (se resuelve por DNS SRV/NAPTR o el del transporte).
     pub port: u16,
+    pub transport: Transport,
+    /// Usuario / extensión.
     pub extension: String,
+    /// Usuario de autenticación si es distinto de la extensión.
+    pub auth_user: Option<String>,
     pub password: String,
     pub display_name: Option<String>,
+    /// `host[:puerto]` del proxy de salida.
+    pub outbound_proxy: Option<String>,
+    pub srtp: SrtpMode,
+    /// `host[:puerto]` del servidor STUN para el audio.
+    pub stun_server: Option<String>,
 }
 
 impl std::fmt::Debug for AccountConfig {
@@ -77,9 +126,14 @@ impl std::fmt::Debug for AccountConfig {
         f.debug_struct("AccountConfig")
             .field("host", &self.host)
             .field("port", &self.port)
+            .field("transport", &self.transport)
             .field("extension", &self.extension)
+            .field("auth_user", &self.auth_user)
             .field("password", &"<redacted>")
             .field("display_name", &self.display_name)
+            .field("outbound_proxy", &self.outbound_proxy)
+            .field("srtp", &self.srtp)
+            .field("stun_server", &self.stun_server)
             .finish()
     }
 }
@@ -112,13 +166,39 @@ pub enum MediaState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
-    Registration { account: AccountId, state: RegistrationState },
-    IncomingCall { account: AccountId, call: CallId, remote: String },
-    CallState { account: AccountId, call: CallId, state: CallState, code: u16, reason: String },
-    CallMedia { call: CallId, state: MediaState, secure: bool },
+    Registration {
+        account: AccountId,
+        state: RegistrationState,
+    },
+    /// `remote`: URI del llamante; `remote_name`: nombre visible (puede estar vacío).
+    IncomingCall {
+        account: AccountId,
+        call: CallId,
+        remote: String,
+        remote_name: String,
+    },
+    CallState {
+        account: AccountId,
+        call: CallId,
+        state: CallState,
+        code: u16,
+        reason: String,
+    },
+    CallMedia {
+        call: CallId,
+        state: MediaState,
+        secure: bool,
+    },
     /// `tls_error`: fallos de verificación del certificado (el transporte se cierra).
-    Transport { connected: bool, host: String, tls_error: Option<String> },
-    Log { level: u8, message: String },
+    Transport {
+        connected: bool,
+        host: String,
+        tls_error: Option<String>,
+    },
+    Log {
+        level: u8,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -131,14 +211,14 @@ pub struct AudioDevice {
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-/// Motor SIP. Al soltarlo se cuelgan las llamadas y se destruye pjsua.
+/// Motor SIP. Al soltarlo se cuelgan las llamadas y se destruye baresip.
 pub struct Engine {
-    accounts: Mutex<HashMap<AccountId, String>>, // id -> host
+    accounts: Mutex<HashMap<AccountId, String>>, // id -> host[:puerto] para completar destinos
     sender: *mut Sender<Event>,
 }
 
 // SAFETY: `sender` sólo se usa desde el callback (Sender es Send + Sync) y se libera en
-// Drop después de destruir pjsua; pjsua es thread-safe y el shim registra cada hilo.
+// Drop después de destruir baresip; el shim serializa cada llamada con re_thread_enter.
 unsafe impl Send for Engine {}
 unsafe impl Sync for Engine {}
 
@@ -164,7 +244,6 @@ impl Engine {
         };
         let user_agent = cstring(&config.user_agent)?;
         let ca = cstring(&ca_file.to_string_lossy())?;
-        let stun = config.stun_server.as_deref().map(cstring).transpose()?;
 
         let (tx, rx) = mpsc::channel();
         let sender = Box::into_raw(Box::new(tx));
@@ -172,48 +251,41 @@ impl Engine {
         let cfg = ffi::sp_config {
             user_agent: user_agent.as_ptr(),
             ca_file: ca.as_ptr(),
-            stun_server: stun.as_ref().map_or(ptr::null(), |s| s.as_ptr()),
-            log_level: c_int::from(config.log_level.min(6)),
+            log_level: c_int::from(config.log_level.min(5)),
         };
-        // SAFETY: punteros válidos durante la llamada; pjsua copia las cadenas.
+        // SAFETY: punteros válidos durante la llamada; el shim copia las cadenas.
         let status = unsafe { ffi::sp_init(&cfg, Some(on_event), sender.cast()) };
         if status != 0 {
             // SAFETY: sp_init falló y ya no usará `sender`.
             drop(unsafe { Box::from_raw(sender) });
-            return Err(pj_error(status));
+            return Err(sip_error(status));
         }
-        Ok((Engine { accounts: Mutex::new(HashMap::new()), sender }, rx))
+        Ok((
+            Engine {
+                accounts: Mutex::new(HashMap::new()),
+                sender,
+            },
+            rx,
+        ))
     }
 
     /// Añade una cuenta y empieza a registrarla.
     pub fn add_account(&self, cfg: &AccountConfig) -> Result<AccountId> {
-        let host = cfg.host.trim();
-        sip::validate_host(host)?;
-        sip::validate_user(&cfg.extension)?;
         if cfg.password.is_empty() {
-            return Err(Error::Invalid("el secret no puede estar vacío".into()));
+            return Err(Error::Invalid("la contraseña no puede estar vacía".into()));
         }
-        let port = if cfg.port == 0 { DEFAULT_TLS_PORT } else { cfg.port };
-
-        let id_uri = cstring(&sip::identity_uri(&cfg.extension, host, cfg.display_name.as_deref()))?;
-        let registrar = cstring(&sip::registrar_uri(host, port))?;
-        let proxy = cstring(&sip::proxy_uri(host, port))?;
-        let username = cstring(&cfg.extension)?;
+        let aor = cstring(&sip::account_aor(cfg)?)?;
         let password = cstring(&cfg.password)?;
-
         let acc = ffi::sp_account {
-            id_uri: id_uri.as_ptr(),
-            registrar: registrar.as_ptr(),
-            proxy: proxy.as_ptr(),
-            username: username.as_ptr(),
+            aor: aor.as_ptr(),
             password: password.as_ptr(),
-            reg_timeout: 300,
         };
         let mut id: c_int = -1;
-        // SAFETY: punteros válidos durante la llamada; pjsua copia la configuración.
+        // SAFETY: punteros válidos durante la llamada; baresip copia la configuración.
         check(unsafe { ffi::sp_account_add(&acc, &mut id) })?;
         let id = AccountId(id);
-        self.accounts.lock().unwrap().insert(id, host.to_owned());
+        let dial_host = sip::host_port(cfg.host.trim(), cfg.port);
+        self.accounts.lock().unwrap().insert(id, dial_host);
         Ok(id)
     }
 
@@ -231,7 +303,13 @@ impl Engine {
     }
 
     pub fn make_call(&self, account: AccountId, dest: &str) -> Result<CallId> {
-        let host = self.accounts.lock().unwrap().get(&account).cloned().ok_or(Error::UnknownAccount(account.0))?;
+        let host = self
+            .accounts
+            .lock()
+            .unwrap()
+            .get(&account)
+            .cloned()
+            .ok_or(Error::UnknownAccount(account.0))?;
         let uri = cstring(&sip::dial_uri(dest, &host)?)?;
         let mut id: c_int = -1;
         // SAFETY: `uri` vive durante la llamada.
@@ -286,11 +364,21 @@ impl Engine {
             let mut name = [0 as c_char; 128];
             let (mut inputs, mut outputs): (c_int, c_int) = (0, 0);
             // SAFETY: buffers locales con su tamaño real.
-            check(unsafe { ffi::sp_audio_dev_info(index, name.as_mut_ptr(), name.len(), &mut inputs, &mut outputs) })?;
+            check(unsafe {
+                ffi::sp_audio_dev_info(
+                    index,
+                    name.as_mut_ptr(),
+                    name.len(),
+                    &mut inputs,
+                    &mut outputs,
+                )
+            })?;
             out.push(AudioDevice {
                 index,
                 // SAFETY: el shim siempre termina en NUL dentro del buffer.
-                name: unsafe { CStr::from_ptr(name.as_ptr()) }.to_string_lossy().into_owned(),
+                name: unsafe { CStr::from_ptr(name.as_ptr()) }
+                    .to_string_lossy()
+                    .into_owned(),
                 inputs: inputs.max(0) as u32,
                 outputs: outputs.max(0) as u32,
             });
@@ -307,7 +395,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // SAFETY: destruye pjsua; después no habrá más callbacks.
+        // SAFETY: destruye baresip; después no habrá más callbacks.
         unsafe {
             ffi::sp_hangup_all();
             ffi::sp_destroy();
@@ -320,11 +408,11 @@ impl Drop for Engine {
 /// Busca un bundle de CAs en las rutas habituales del sistema.
 pub fn find_system_ca_file() -> Option<PathBuf> {
     [
-        "/etc/ssl/cert.pem",                                 // macOS, Alpine
-        "/etc/ssl/certs/ca-certificates.crt",                // Debian/Ubuntu
-        "/etc/pki/tls/certs/ca-bundle.crt",                  // Fedora/RHEL
-        "/etc/ssl/ca-bundle.pem",                            // openSUSE
-        "/opt/homebrew/etc/openssl@3/cert.pem",              // Homebrew
+        "/etc/ssl/cert.pem",                    // macOS, Alpine
+        "/etc/ssl/certs/ca-certificates.crt",   // Debian/Ubuntu
+        "/etc/pki/tls/certs/ca-bundle.crt",     // Fedora/RHEL
+        "/etc/ssl/ca-bundle.pem",               // openSUSE
+        "/opt/homebrew/etc/openssl@3/cert.pem", // Homebrew
     ]
     .iter()
     .map(Path::new)
@@ -337,10 +425,14 @@ fn cstring(s: &str) -> Result<CString> {
 }
 
 fn check(status: c_int) -> Result<()> {
-    if status == 0 { Ok(()) } else { Err(pj_error(status)) }
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(sip_error(status))
+    }
 }
 
-fn pj_error(status: c_int) -> Error {
+fn sip_error(status: c_int) -> Error {
     let mut buf = [0 as c_char; 256];
     // SAFETY: buffer local con su tamaño real; sp_strerror termina en NUL.
     let message = unsafe {
@@ -349,7 +441,7 @@ fn pj_error(status: c_int) -> Error {
     }
     .to_string_lossy()
     .into_owned();
-    Error::Pj { status, message }
+    Error::Sip { status, message }
 }
 
 /// # Safety
@@ -390,19 +482,22 @@ fn convert(ev: &ffi::sp_event, text: String, text2: String) -> Option<Event> {
                 RegistrationState::Failed { code, reason: text }
             },
         },
-        ffi::SP_EV_INCOMING_CALL => {
-            Event::IncomingCall { account: AccountId(ev.acc_id), call: CallId(ev.call_id), remote: text }
-        }
+        ffi::SP_EV_INCOMING_CALL => Event::IncomingCall {
+            account: AccountId(ev.acc_id),
+            call: CallId(ev.call_id),
+            remote: text,
+            remote_name: text2,
+        },
         ffi::SP_EV_CALL_STATE => Event::CallState {
             account: AccountId(ev.acc_id),
             call: CallId(ev.call_id),
             state: match ev.state {
-                ffi::PJSIP_INV_STATE_CALLING => CallState::Calling,
-                ffi::PJSIP_INV_STATE_INCOMING => CallState::Incoming,
-                ffi::PJSIP_INV_STATE_EARLY => CallState::Early,
-                ffi::PJSIP_INV_STATE_CONNECTING => CallState::Connecting,
-                ffi::PJSIP_INV_STATE_CONFIRMED => CallState::Confirmed,
-                ffi::PJSIP_INV_STATE_DISCONNECTED => CallState::Disconnected,
+                ffi::SP_CALL_CALLING => CallState::Calling,
+                ffi::SP_CALL_INCOMING => CallState::Incoming,
+                ffi::SP_CALL_EARLY => CallState::Early,
+                ffi::SP_CALL_CONNECTING => CallState::Connecting,
+                ffi::SP_CALL_CONFIRMED => CallState::Confirmed,
+                ffi::SP_CALL_DISCONNECTED => CallState::Disconnected,
                 _ => return None,
             },
             code,
@@ -424,7 +519,10 @@ fn convert(ev: &ffi::sp_event, text: String, text2: String) -> Option<Event> {
             host: text,
             tls_error: Some(text2).filter(|s| !s.is_empty()),
         },
-        ffi::SP_EV_LOG => Event::Log { level: u8::try_from(ev.code).unwrap_or(0), message: sip::redact_log(&text) },
+        ffi::SP_EV_LOG => Event::Log {
+            level: u8::try_from(ev.code).unwrap_or(0),
+            message: sip::redact_log(&text),
+        },
         _ => return None,
     })
 }
@@ -432,26 +530,56 @@ fn convert(ev: &ffi::sp_event, text: String, text2: String) -> Option<Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ptr;
 
     fn ev(ty: c_int, state: c_int, code: c_int) -> ffi::sp_event {
-        ffi::sp_event { r#type: ty, acc_id: 0, call_id: 1, code, state, secure: 0, text: ptr::null(), text2: ptr::null() }
+        ffi::sp_event {
+            r#type: ty,
+            acc_id: 0,
+            call_id: 1,
+            code,
+            state,
+            secure: 0,
+            text: ptr::null(),
+            text2: ptr::null(),
+        }
     }
 
     #[test]
     fn registration_states() {
-        let reg = |state, code| match convert(&ev(ffi::SP_EV_REG_STATE, state, code), "x".into(), String::new()) {
+        let reg = |state, code| match convert(
+            &ev(ffi::SP_EV_REG_STATE, state, code),
+            "x".into(),
+            String::new(),
+        ) {
             Some(Event::Registration { state, .. }) => state,
             other => panic!("{other:?}"),
         };
         assert_eq!(reg(1, 200), RegistrationState::Registered);
         assert_eq!(reg(0, 200), RegistrationState::Unregistered);
-        assert_eq!(reg(0, 403), RegistrationState::Failed { code: 403, reason: "x".into() });
-        assert_eq!(reg(0, 0), RegistrationState::Failed { code: 0, reason: "x".into() });
+        assert_eq!(
+            reg(0, 403),
+            RegistrationState::Failed {
+                code: 403,
+                reason: "x".into()
+            }
+        );
+        assert_eq!(
+            reg(0, 0),
+            RegistrationState::Failed {
+                code: 0,
+                reason: "x".into()
+            }
+        );
     }
 
     #[test]
     fn log_events_are_redacted() {
-        match convert(&ev(ffi::SP_EV_LOG, 0, 4), "a=crypto:1 AES inline:KEY".into(), String::new()) {
+        match convert(
+            &ev(ffi::SP_EV_LOG, 0, 4),
+            "a=crypto:1 AES inline:KEY".into(),
+            String::new(),
+        ) {
             Some(Event::Log { level: 4, message }) => assert_eq!(message, "a=crypto:<redacted>"),
             other => panic!("{other:?}"),
         }
@@ -462,9 +590,14 @@ mod tests {
         let cfg = AccountConfig {
             host: "pbx".into(),
             port: 5061,
+            transport: Transport::Tls,
             extension: "1001".into(),
+            auth_user: None,
             password: "supersecret".into(),
             display_name: None,
+            outbound_proxy: None,
+            srtp: SrtpMode::Mandatory,
+            stun_server: None,
         };
         assert!(!format!("{cfg:?}").contains("supersecret"));
     }

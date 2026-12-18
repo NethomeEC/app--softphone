@@ -726,15 +726,25 @@ impl SseDecode for crate::api::softphone::SipAccount {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_host = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
+        let mut var_transport = <crate::api::softphone::SipTransport>::sse_decode(deserializer);
         let mut var_extension_ = <String>::sse_decode(deserializer);
+        let mut var_authUser = <Option<String>>::sse_decode(deserializer);
         let mut var_password = <String>::sse_decode(deserializer);
         let mut var_displayName = <Option<String>>::sse_decode(deserializer);
+        let mut var_outboundProxy = <Option<String>>::sse_decode(deserializer);
+        let mut var_srtp = <crate::api::softphone::SrtpPolicy>::sse_decode(deserializer);
+        let mut var_stunServer = <Option<String>>::sse_decode(deserializer);
         return crate::api::softphone::SipAccount {
             host: var_host,
             port: var_port,
+            transport: var_transport,
             extension: var_extension_,
+            auth_user: var_authUser,
             password: var_password,
             display_name: var_displayName,
+            outbound_proxy: var_outboundProxy,
+            srtp: var_srtp,
+            stun_server: var_stunServer,
         };
     }
 }
@@ -757,9 +767,11 @@ impl SseDecode for crate::api::softphone::SipEvent {
             1 => {
                 let mut var_callId = <i32>::sse_decode(deserializer);
                 let mut var_remote = <String>::sse_decode(deserializer);
+                let mut var_remoteName = <String>::sse_decode(deserializer);
                 return crate::api::softphone::SipEvent::IncomingCall {
                     call_id: var_callId,
                     remote: var_remote,
+                    remote_name: var_remoteName,
                 };
             }
             2 => {
@@ -806,6 +818,32 @@ impl SseDecode for crate::api::softphone::SipEvent {
                 unimplemented!("");
             }
         }
+    }
+}
+
+impl SseDecode for crate::api::softphone::SipTransport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::softphone::SipTransport::Udp,
+            1 => crate::api::softphone::SipTransport::Tcp,
+            2 => crate::api::softphone::SipTransport::Tls,
+            _ => unreachable!("Invalid variant for SipTransport: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::softphone::SrtpPolicy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::softphone::SrtpPolicy::Disabled,
+            1 => crate::api::softphone::SrtpPolicy::Optional,
+            2 => crate::api::softphone::SrtpPolicy::Mandatory,
+            _ => unreachable!("Invalid variant for SrtpPolicy: {}", inner),
+        };
     }
 }
 
@@ -984,9 +1022,14 @@ impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipAccount {
         [
             self.host.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
+            self.transport.into_into_dart().into_dart(),
             self.extension.into_into_dart().into_dart(),
+            self.auth_user.into_into_dart().into_dart(),
             self.password.into_into_dart().into_dart(),
             self.display_name.into_into_dart().into_dart(),
+            self.outbound_proxy.into_into_dart().into_dart(),
+            self.srtp.into_into_dart().into_dart(),
+            self.stun_server.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1017,10 +1060,15 @@ impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipEvent {
                 reason.into_into_dart().into_dart(),
             ]
             .into_dart(),
-            crate::api::softphone::SipEvent::IncomingCall { call_id, remote } => [
+            crate::api::softphone::SipEvent::IncomingCall {
+                call_id,
+                remote,
+                remote_name,
+            } => [
                 1.into_dart(),
                 call_id.into_into_dart().into_dart(),
                 remote.into_into_dart().into_dart(),
+                remote_name.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::softphone::SipEvent::CallState {
@@ -1078,6 +1126,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::softphone::SipEvent>
     for crate::api::softphone::SipEvent
 {
     fn into_into_dart(self) -> crate::api::softphone::SipEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::softphone::SipTransport {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Udp => 0.into_dart(),
+            Self::Tcp => 1.into_dart(),
+            Self::Tls => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::softphone::SipTransport
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::softphone::SipTransport>
+    for crate::api::softphone::SipTransport
+{
+    fn into_into_dart(self) -> crate::api::softphone::SipTransport {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::softphone::SrtpPolicy {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disabled => 0.into_dart(),
+            Self::Optional => 1.into_dart(),
+            Self::Mandatory => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::softphone::SrtpPolicy
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::softphone::SrtpPolicy>
+    for crate::api::softphone::SrtpPolicy
+{
+    fn into_into_dart(self) -> crate::api::softphone::SrtpPolicy {
         self
     }
 }
@@ -1220,9 +1312,14 @@ impl SseEncode for crate::api::softphone::SipAccount {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.host, serializer);
         <u16>::sse_encode(self.port, serializer);
+        <crate::api::softphone::SipTransport>::sse_encode(self.transport, serializer);
         <String>::sse_encode(self.extension, serializer);
+        <Option<String>>::sse_encode(self.auth_user, serializer);
         <String>::sse_encode(self.password, serializer);
         <Option<String>>::sse_encode(self.display_name, serializer);
+        <Option<String>>::sse_encode(self.outbound_proxy, serializer);
+        <crate::api::softphone::SrtpPolicy>::sse_encode(self.srtp, serializer);
+        <Option<String>>::sse_encode(self.stun_server, serializer);
     }
 }
 
@@ -1240,10 +1337,15 @@ impl SseEncode for crate::api::softphone::SipEvent {
                 <u16>::sse_encode(code, serializer);
                 <String>::sse_encode(reason, serializer);
             }
-            crate::api::softphone::SipEvent::IncomingCall { call_id, remote } => {
+            crate::api::softphone::SipEvent::IncomingCall {
+                call_id,
+                remote,
+                remote_name,
+            } => {
                 <i32>::sse_encode(1, serializer);
                 <i32>::sse_encode(call_id, serializer);
                 <String>::sse_encode(remote, serializer);
+                <String>::sse_encode(remote_name, serializer);
             }
             crate::api::softphone::SipEvent::CallState {
                 call_id,
@@ -1286,6 +1388,40 @@ impl SseEncode for crate::api::softphone::SipEvent {
                 unimplemented!("");
             }
         }
+    }
+}
+
+impl SseEncode for crate::api::softphone::SipTransport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::softphone::SipTransport::Udp => 0,
+                crate::api::softphone::SipTransport::Tcp => 1,
+                crate::api::softphone::SipTransport::Tls => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::softphone::SrtpPolicy {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::softphone::SrtpPolicy::Disabled => 0,
+                crate::api::softphone::SrtpPolicy::Optional => 1,
+                crate::api::softphone::SrtpPolicy::Mandatory => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

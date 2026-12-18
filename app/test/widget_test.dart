@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nethome_softphone/ui/dialer.dart';
+import 'package:librevoice/ui/dialer.dart';
 
 void main() {
   testWidgets('el marcador compone el número y llama', (tester) async {

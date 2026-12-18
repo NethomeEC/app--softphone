@@ -20,7 +20,7 @@ class SoftphoneApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nethome Softphone',
+      title: 'LibreVoice',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: const Color(0xFF0B5FFF), useMaterial3: true),
       darkTheme: ThemeData(

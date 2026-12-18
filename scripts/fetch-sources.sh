@@ -17,3 +17,5 @@ fetch() { # nombre url tag
 
 fetch openssl https://github.com/openssl/openssl.git "openssl-$OPENSSL_VERSION"
 fetch opus https://github.com/xiph/opus.git "v$OPUS_VERSION"
+fetch re https://github.com/baresip/re.git "v$LIBRE_VERSION"
+fetch baresip https://github.com/baresip/baresip.git "v$BARESIP_VERSION"

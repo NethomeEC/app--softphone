@@ -77,7 +77,8 @@ class _CallViewState extends State<CallView> {
           if (c.media != MediaStatus.none)
             Chip(
               avatar: Icon(c.secure ? Icons.lock : Icons.lock_open, size: 18),
-              label: Text(c.secure ? 'Cifrada (SRTP)' : 'Sin cifrar'),
+              label: Text(c.secure ? 'Audio cifrado (SRTP)' : 'Audio sin cifrar'),
+              backgroundColor: c.secure ? null : Theme.of(context).colorScheme.errorContainer,
             ),
           Expanded(
             child: _showKeypad && active

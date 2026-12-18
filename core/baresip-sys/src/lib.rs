@@ -18,14 +18,13 @@ pub const SP_MEDIA_LOCAL_HOLD: c_int = 2;
 pub const SP_MEDIA_REMOTE_HOLD: c_int = 3;
 pub const SP_MEDIA_ERROR: c_int = 4;
 
-/// Estados de `pjsip_inv_state`.
-pub const PJSIP_INV_STATE_NULL: c_int = 0;
-pub const PJSIP_INV_STATE_CALLING: c_int = 1;
-pub const PJSIP_INV_STATE_INCOMING: c_int = 2;
-pub const PJSIP_INV_STATE_EARLY: c_int = 3;
-pub const PJSIP_INV_STATE_CONNECTING: c_int = 4;
-pub const PJSIP_INV_STATE_CONFIRMED: c_int = 5;
-pub const PJSIP_INV_STATE_DISCONNECTED: c_int = 6;
+/// Estados de llamada (`sp_call_state`).
+pub const SP_CALL_CALLING: c_int = 1;
+pub const SP_CALL_INCOMING: c_int = 2;
+pub const SP_CALL_EARLY: c_int = 3;
+pub const SP_CALL_CONNECTING: c_int = 4;
+pub const SP_CALL_CONFIRMED: c_int = 5;
+pub const SP_CALL_DISCONNECTED: c_int = 6;
 
 #[repr(C)]
 #[derive(Debug)]
@@ -46,18 +45,14 @@ pub type sp_event_cb = Option<unsafe extern "C" fn(ev: *const sp_event, user_dat
 pub struct sp_config {
     pub user_agent: *const c_char,
     pub ca_file: *const c_char,
-    pub stun_server: *const c_char,
     pub log_level: c_int,
 }
 
 #[repr(C)]
 pub struct sp_account {
-    pub id_uri: *const c_char,
-    pub registrar: *const c_char,
-    pub proxy: *const c_char,
-    pub username: *const c_char,
+    /// Cuenta en formato baresip, sin contraseña.
+    pub aor: *const c_char,
     pub password: *const c_char,
-    pub reg_timeout: c_int,
 }
 
 unsafe extern "C" {

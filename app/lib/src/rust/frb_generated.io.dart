@@ -67,6 +67,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SipEvent dco_decode_sip_event(dynamic raw);
 
   @protected
+  SipTransport dco_decode_sip_transport(dynamic raw);
+
+  @protected
+  SrtpPolicy dco_decode_srtp_policy(dynamic raw);
+
+  @protected
   int dco_decode_u_16(dynamic raw);
 
   @protected
@@ -124,6 +130,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SipEvent sse_decode_sip_event(SseDeserializer deserializer);
 
   @protected
+  SipTransport sse_decode_sip_transport(SseDeserializer deserializer);
+
+  @protected
+  SrtpPolicy sse_decode_srtp_policy(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
@@ -179,6 +191,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_sip_event(SipEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sip_transport(SipTransport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_srtp_policy(SrtpPolicy self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

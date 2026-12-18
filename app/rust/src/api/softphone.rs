@@ -1,7 +1,7 @@
 //! API del softphone para Flutter. Capa fina sobre `softphone-core`: tipos planos que
 //! flutter_rust_bridge sabe generar y un único motor global.
 //!
-//! v1: una sola cuenta SIP a la vez.
+//! Por ahora una sola cuenta SIP a la vez.
 
 use std::sync::Mutex;
 use std::thread;
@@ -11,12 +11,37 @@ use softphone_core as core;
 
 use crate::frb_generated::StreamSink;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SipTransport {
+    Udp,
+    Tcp,
+    Tls,
+}
+
+/// Cifrado del audio (SRTP/SDES).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SrtpPolicy {
+    Disabled,
+    Optional,
+    Mandatory,
+}
+
 pub struct SipAccount {
+    /// Dominio o servidor SIP.
     pub host: String,
+    /// 0 = automático (puerto del transporte o DNS SRV).
     pub port: u16,
+    pub transport: SipTransport,
     pub extension: String,
+    /// Usuario de autenticación si es distinto de la extensión.
+    pub auth_user: Option<String>,
     pub password: String,
     pub display_name: Option<String>,
+    /// `host[:puerto]`.
+    pub outbound_proxy: Option<String>,
+    pub srtp: SrtpPolicy,
+    /// `host[:puerto]`.
+    pub stun_server: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,12 +72,36 @@ pub enum MediaStatus {
 
 #[derive(Debug, Clone)]
 pub enum SipEvent {
-    Registration { state: RegState, code: u16, reason: String },
-    IncomingCall { call_id: i32, remote: String },
-    CallState { call_id: i32, state: CallStatus, code: u16, reason: String },
-    CallMedia { call_id: i32, state: MediaStatus, secure: bool },
-    Transport { connected: bool, host: String, tls_error: Option<String> },
-    Log { level: u8, message: String },
+    Registration {
+        state: RegState,
+        code: u16,
+        reason: String,
+    },
+    IncomingCall {
+        call_id: i32,
+        remote: String,
+        remote_name: String,
+    },
+    CallState {
+        call_id: i32,
+        state: CallStatus,
+        code: u16,
+        reason: String,
+    },
+    CallMedia {
+        call_id: i32,
+        state: MediaStatus,
+        secure: bool,
+    },
+    Transport {
+        connected: bool,
+        host: String,
+        tls_error: Option<String>,
+    },
+    Log {
+        level: u8,
+        message: String,
+    },
 }
 
 pub struct AudioDeviceInfo {
@@ -70,13 +119,19 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 fn with_state<T>(f: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
-    let mut guard = STATE.lock().map_err(|_| anyhow!("estado del motor corrupto"))?;
-    let state = guard.as_mut().ok_or_else(|| anyhow!("el motor SIP no está iniciado"))?;
+    let mut guard = STATE
+        .lock()
+        .map_err(|_| anyhow!("estado del motor corrupto"))?;
+    let state = guard
+        .as_mut()
+        .ok_or_else(|| anyhow!("el motor SIP no está iniciado"))?;
     f(state)
 }
 
 fn account(state: &State) -> Result<core::AccountId> {
-    state.account.ok_or_else(|| anyhow!("no hay cuenta configurada"))
+    state
+        .account
+        .ok_or_else(|| anyhow!("no hay cuenta configurada"))
 }
 
 #[flutter_rust_bridge::frb(init)]
@@ -85,8 +140,14 @@ pub fn init_app() {
 }
 
 /// Arranca el motor SIP y envía sus eventos a `sink`. Idempotente si ya está iniciado.
-pub fn start_engine(log_level: u8, ca_file: Option<String>, sink: StreamSink<SipEvent>) -> Result<()> {
-    let mut guard = STATE.lock().map_err(|_| anyhow!("estado del motor corrupto"))?;
+pub fn start_engine(
+    log_level: u8,
+    ca_file: Option<String>,
+    sink: StreamSink<SipEvent>,
+) -> Result<()> {
+    let mut guard = STATE
+        .lock()
+        .map_err(|_| anyhow!("estado del motor corrupto"))?;
     if guard.is_some() {
         return Ok(());
     }
@@ -95,14 +156,19 @@ pub fn start_engine(log_level: u8, ca_file: Option<String>, sink: StreamSink<Sip
         ca_file: ca_file.map(Into::into),
         ..core::EngineConfig::default()
     })?;
-    thread::Builder::new().name("sip-events".into()).spawn(move || {
-        for ev in events {
-            if sink.add(convert(ev)).is_err() {
-                break;
+    thread::Builder::new()
+        .name("sip-events".into())
+        .spawn(move || {
+            for ev in events {
+                if sink.add(convert(ev)).is_err() {
+                    break;
+                }
             }
-        }
-    })?;
-    *guard = Some(State { engine, account: None });
+        })?;
+    *guard = Some(State {
+        engine,
+        account: None,
+    });
     Ok(())
 }
 
@@ -122,9 +188,22 @@ pub fn register_account(account: SipAccount) -> Result<()> {
         let id = s.engine.add_account(&core::AccountConfig {
             host: account.host,
             port: account.port,
+            transport: match account.transport {
+                SipTransport::Udp => core::Transport::Udp,
+                SipTransport::Tcp => core::Transport::Tcp,
+                SipTransport::Tls => core::Transport::Tls,
+            },
             extension: account.extension,
+            auth_user: account.auth_user,
             password: account.password,
             display_name: account.display_name,
+            outbound_proxy: account.outbound_proxy,
+            srtp: match account.srtp {
+                SrtpPolicy::Disabled => core::SrtpMode::Disabled,
+                SrtpPolicy::Optional => core::SrtpMode::Optional,
+                SrtpPolicy::Mandatory => core::SrtpMode::Mandatory,
+            },
+            stun_server: account.stun_server,
         })?;
         s.account = Some(id);
         Ok(())
@@ -178,7 +257,12 @@ pub fn audio_devices() -> Result<Vec<AudioDeviceInfo>> {
         Ok(s.engine
             .audio_devices()?
             .into_iter()
-            .map(|d| AudioDeviceInfo { index: d.index, name: d.name, inputs: d.inputs, outputs: d.outputs })
+            .map(|d| AudioDeviceInfo {
+                index: d.index,
+                name: d.name,
+                inputs: d.inputs,
+                outputs: d.outputs,
+            })
             .collect())
     })
 }
@@ -191,18 +275,39 @@ fn convert(ev: core::Event) -> SipEvent {
     use core::Event as E;
     match ev {
         E::Registration { state, .. } => match state {
-            core::RegistrationState::Registered => {
-                SipEvent::Registration { state: RegState::Registered, code: 200, reason: String::new() }
-            }
-            core::RegistrationState::Unregistered => {
-                SipEvent::Registration { state: RegState::Unregistered, code: 200, reason: String::new() }
-            }
-            core::RegistrationState::Failed { code, reason } => {
-                SipEvent::Registration { state: RegState::Failed, code, reason }
-            }
+            core::RegistrationState::Registered => SipEvent::Registration {
+                state: RegState::Registered,
+                code: 200,
+                reason: String::new(),
+            },
+            core::RegistrationState::Unregistered => SipEvent::Registration {
+                state: RegState::Unregistered,
+                code: 200,
+                reason: String::new(),
+            },
+            core::RegistrationState::Failed { code, reason } => SipEvent::Registration {
+                state: RegState::Failed,
+                code,
+                reason,
+            },
         },
-        E::IncomingCall { call, remote, .. } => SipEvent::IncomingCall { call_id: call.0, remote },
-        E::CallState { call, state, code, reason, .. } => SipEvent::CallState {
+        E::IncomingCall {
+            call,
+            remote,
+            remote_name,
+            ..
+        } => SipEvent::IncomingCall {
+            call_id: call.0,
+            remote,
+            remote_name,
+        },
+        E::CallState {
+            call,
+            state,
+            code,
+            reason,
+            ..
+        } => SipEvent::CallState {
             call_id: call.0,
             state: match state {
                 core::CallState::Calling => CallStatus::Calling,
@@ -215,7 +320,11 @@ fn convert(ev: core::Event) -> SipEvent {
             code,
             reason,
         },
-        E::CallMedia { call, state, secure } => SipEvent::CallMedia {
+        E::CallMedia {
+            call,
+            state,
+            secure,
+        } => SipEvent::CallMedia {
             call_id: call.0,
             state: match state {
                 core::MediaState::None => MediaStatus::None,
@@ -226,7 +335,15 @@ fn convert(ev: core::Event) -> SipEvent {
             },
             secure,
         },
-        E::Transport { connected, host, tls_error } => SipEvent::Transport { connected, host, tls_error },
+        E::Transport {
+            connected,
+            host,
+            tls_error,
+        } => SipEvent::Transport {
+            connected,
+            host,
+            tls_error,
+        },
         E::Log { level, message } => SipEvent::Log { level, message },
     }
 }

@@ -1,0 +1,6 @@
+-I../../third_party/build/macos-arm64/include
+-I../../third_party/build/macos-arm64/include/re
+-DSTATIC
+-DDARWIN
+-DHAVE_PTHREAD
+-std=c11

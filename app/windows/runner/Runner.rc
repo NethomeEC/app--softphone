@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "ec.nethome" "\0"
-            VALUE "FileDescription", "nethome_softphone" "\0"
+            VALUE "FileDescription", "librevoice" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "nethome_softphone" "\0"
+            VALUE "InternalName", "librevoice" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 ec.nethome. All rights reserved." "\0"
-            VALUE "OriginalFilename", "nethome_softphone.exe" "\0"
-            VALUE "ProductName", "nethome_softphone" "\0"
+            VALUE "OriginalFilename", "librevoice.exe" "\0"
+            VALUE "ProductName", "librevoice" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "ec.nethome.nethome_softphone"
+    namespace = "ec.nethome.librevoice"
     // permission_handler_android exige compilar contra API 37.
     compileSdk = 37
     // Misma versión de NDK con la que scripts/build-deps-android.sh compila pjproject.
@@ -18,11 +18,11 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "ec.nethome.nethome_softphone"
+        applicationId = "ec.nethome.librevoice"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // Android 8.0+: necesario para ConnectionService autogestionado (integración de llamadas).
-        minSdk = 26
+        minSdk = 28
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

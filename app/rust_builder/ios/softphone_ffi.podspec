@@ -22,7 +22,8 @@ A new Flutter FFI plugin project.
   s.dependency 'Flutter'
   s.platform = :ios, '15.0'
   # Frameworks que necesita pjproject (CoreAudio/AVAudioSession, TLS, red).
-  s.frameworks = 'AVFoundation', 'AudioToolbox', 'CFNetwork', 'CoreAudio', 'CoreFoundation', 'Foundation', 'UIKit', 'Security'
+  s.frameworks = 'AVFoundation', 'AudioToolbox', 'CoreAudio', 'CoreFoundation', 'SystemConfiguration', 'Security'
+  s.libraries = 'resolv'
 
   # Flutter.framework does not contain a i386 slice.
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
@@ -42,6 +43,6 @@ A new Flutter FFI plugin project.
     'DEFINES_MODULE' => 'YES',
     # Flutter.framework does not contain a i386 slice.
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
-    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libsoftphone_ffi.a -lc++',
+    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libsoftphone_ffi.a -lresolv',
   }
 end

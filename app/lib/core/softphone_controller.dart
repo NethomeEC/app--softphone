@@ -5,15 +5,27 @@ import 'package:flutter/foundation.dart';
 
 import '../src/rust/api/softphone.dart' as sip;
 import 'account_store.dart';
+import 'call_history.dart';
 import 'platform_support.dart';
 
-/// Estado de una llamada (v1: una sola a la vez).
+/// Estado de una llamada (una sola a la vez por ahora).
 class CallInfo {
-  CallInfo({required this.id, required this.remote, required this.incoming});
+  CallInfo({required this.id, required this.number, this.name, required this.incoming});
 
   final int id;
-  final String remote;
+
+  /// Número / usuario remoto (se puede volver a marcar).
+  final String number;
+
+  /// Nombre visible del otro extremo, si lo envió.
+  final String? name;
   final bool incoming;
+  final DateTime startedAt = DateTime.now();
+
+  /// Colgada o rechazada desde este dispositivo.
+  bool endedLocally = false;
+
+  String get remote => (name?.isNotEmpty ?? false) ? '$name ($number)' : number;
   sip.CallStatus status = sip.CallStatus.calling;
   sip.MediaStatus media = sip.MediaStatus.none;
   bool secure = false;
@@ -29,9 +41,18 @@ enum RegistrationView { none, registering, registered, failed }
 
 /// Único punto de contacto de la UI con el motor SIP.
 class SoftphoneController extends ChangeNotifier {
-  SoftphoneController({AccountStore? store}) : store = store ?? AccountStore();
+  SoftphoneController({AccountStore? store, CallHistoryStore? history})
+    : store = store ?? AccountStore(),
+      historyStore = history ?? CallHistoryStore();
 
   final AccountStore store;
+  final CallHistoryStore historyStore;
+
+  /// Historial local, más reciente primero.
+  List<CallRecord> history = [];
+
+  /// Perdidas desde la última vez que se abrió el historial.
+  int unseenMissed = 0;
 
   static const _maxLogLines = 2000;
   final _logs = ListQueue<String>();
@@ -65,6 +86,12 @@ class SoftphoneController extends ChangeNotifier {
             notifyListeners();
           },
         );
+    try {
+      history = await historyStore.load();
+    } catch (e) {
+      _log('ERROR no se pudo leer el historial: $e');
+    }
+    notifyListeners();
     final saved = await store.load();
     if (saved != null) await connect(saved, persist: false);
   }
@@ -81,9 +108,14 @@ class SoftphoneController extends ChangeNotifier {
         account: sip.SipAccount(
           host: settings.host,
           port: settings.port,
+          transport: settings.transport,
           extension_: settings.extension,
+          authUser: settings.authUser,
           password: settings.secret,
           displayName: settings.displayName,
+          outboundProxy: settings.outboundProxy,
+          srtp: settings.srtp,
+          stunServer: settings.stunServer,
         ),
       );
     } catch (e) {
@@ -110,7 +142,7 @@ class SoftphoneController extends ChangeNotifier {
     if (!await ensureMicrophonePermission()) return 'Se necesita permiso de micrófono para llamar';
     try {
       final id = await sip.makeCall(destination: destination);
-      call = CallInfo(id: id, remote: destination, incoming: false);
+      call = CallInfo(id: id, number: destination.trim(), incoming: false);
       notifyListeners();
       return null;
     } catch (e) {
@@ -126,8 +158,59 @@ class SoftphoneController extends ChangeNotifier {
     }
     await sip.answerCall(callId: c.id);
   });
-  Future<void> reject() => _onCall((c) => sip.rejectCall(callId: c.id));
-  Future<void> hangup() => _onCall((c) => sip.hangupCall(callId: c.id));
+  Future<void> reject() => _onCall((c) {
+    c.endedLocally = true;
+    return sip.rejectCall(callId: c.id);
+  });
+  Future<void> hangup() => _onCall((c) {
+    c.endedLocally = true;
+    return sip.hangupCall(callId: c.id);
+  });
+
+  /// El usuario abrió el historial: ya vio las perdidas.
+  void markMissedSeen() {
+    if (unseenMissed == 0) return;
+    unseenMissed = 0;
+    notifyListeners();
+  }
+
+  Future<void> deleteHistoryEntry(CallRecord record) async {
+    history = [...history]..remove(record);
+    notifyListeners();
+    await _saveHistory();
+  }
+
+  Future<void> clearHistory() async {
+    history = [];
+    unseenMissed = 0;
+    notifyListeners();
+    await _saveHistory();
+  }
+
+  void _record(CallInfo c, int code, String reason) {
+    final result = CallRecord.classify(
+      incoming: c.incoming,
+      connected: c.connectedAt != null,
+      endedLocally: c.endedLocally,
+      code: code,
+    );
+    final normal = result == CallResult.answered || result == CallResult.cancelled;
+    final entry = CallRecord(
+      number: c.number,
+      name: c.name,
+      direction: c.incoming ? CallDirection.incoming : CallDirection.outgoing,
+      result: result,
+      startedAt: c.startedAt,
+      duration: c.connectedAt == null ? Duration.zero : DateTime.now().difference(c.connectedAt!),
+      secure: c.secure,
+      reason: normal ? null : '$code $reason'.trim(),
+    );
+    history = [entry, ...history].take(CallHistoryStore.maxEntries).toList();
+    if (result == CallResult.missed) unseenMissed++;
+    _saveHistory();
+  }
+
+  Future<void> _saveHistory() => _guard(() => historyStore.save(history));
 
   Future<void> toggleMute() => _onCall((c) async {
     await sip.setMute(callId: c.id, mute: !c.muted);
@@ -169,19 +252,24 @@ class SoftphoneController extends ChangeNotifier {
       case sip.SipEvent_Transport(:final connected, :final host, :final tlsError):
         _log('TLS ${connected ? 'conectado' : 'desconectado'} $host ${tlsError ?? ''}');
         this.tlsError = tlsError;
-      case sip.SipEvent_IncomingCall(:final callId, :final remote):
+      case sip.SipEvent_IncomingCall(:final callId, :final remote, :final remoteName):
         if (call != null && !call!.ended) {
-          sip.rejectCall(callId: callId); // v1: una llamada a la vez
+          sip.rejectCall(callId: callId); // una llamada a la vez
           return;
         }
-        call = CallInfo(id: callId, remote: _prettyRemote(remote), incoming: true)
+        final (number, uriName) = parseRemote(remote);
+        final name = remoteName.trim().isNotEmpty ? remoteName.trim() : uriName;
+        call = CallInfo(id: callId, number: number, name: name, incoming: true)
           ..status = sip.CallStatus.incoming;
       case sip.SipEvent_CallState(:final callId, :final state, :final code, :final reason):
         final c = call;
         if (c == null || c.id != callId) return;
         c.status = state;
         if (state == sip.CallStatus.confirmed) c.connectedAt ??= DateTime.now();
-        if (state == sip.CallStatus.disconnected) c.endReason = '$code $reason'.trim();
+        if (state == sip.CallStatus.disconnected) {
+          c.endReason = '$code $reason'.trim();
+          _record(c, code, reason);
+        }
       case sip.SipEvent_CallMedia(:final callId, :final state, :final secure):
         final c = call;
         if (c == null || c.id != callId) return;
@@ -220,21 +308,20 @@ class SoftphoneController extends ChangeNotifier {
 
   static String _regFailure(int code, String reason) {
     return switch (code) {
-      401 || 403 => 'Extensión o secret incorrectos ($code)',
-      404 => 'Extensión no encontrada (404)',
+      401 || 403 => 'Usuario o contraseña incorrectos ($code)',
+      404 => 'Usuario no encontrado (404)',
       408 => 'El servidor no responde (408)',
       0 => reason.isEmpty ? 'Error de conexión' : reason,
       _ => '$code $reason'.trim(),
     };
   }
 
-  /// `"Ana" <sip:1002@pbx>` → `Ana (1002)`.
-  static String _prettyRemote(String remote) {
-    final m = RegExp(r'^\s*"?([^"<]*?)"?\s*<sips?:([^@>]+)').firstMatch(remote);
-    if (m == null) return remote;
-    final name = m.group(1)!.trim();
-    final user = m.group(2)!;
-    return name.isEmpty ? user : '$name ($user)';
+  /// `"Ana" <sip:1002@pbx>` o `sip:1002@pbx;x=y` → (`1002`, `Ana` o null).
+  static (String number, String? name) parseRemote(String remote) {
+    final m = RegExp(r'^\s*(?:"?([^"<]*?)"?\s*<)?\s*sips?:([^@>;]+)').firstMatch(remote);
+    if (m == null) return (remote.trim(), null);
+    final name = m.group(1)?.trim();
+    return (m.group(2)!, (name?.isEmpty ?? true) ? null : name);
   }
 
   @override

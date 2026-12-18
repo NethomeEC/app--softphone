@@ -5,12 +5,34 @@ import 'account_screen.dart';
 import 'call_view.dart';
 import 'dialer.dart';
 import 'logs_screen.dart';
+import 'recents.dart';
 
-/// Pantalla principal: estado de registro + marcador, o la llamada en curso.
-class HomeScreen extends StatelessWidget {
+/// Pantalla principal: marcador o historial, o la llamada en curso.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.controller});
 
   final SoftphoneController controller;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
+
+  SoftphoneController get controller => widget.controller;
+
+  Future<void> _dial(BuildContext context, String number) async {
+    final error = await controller.dial(number);
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  void _selectTab(int i) {
+    setState(() => _tab = i);
+    if (i == 1) controller.markMissedSeen();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,10 +40,17 @@ class HomeScreen extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final call = controller.call;
+        final showRecents = call == null && _tab == 1;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Nethome Softphone'),
+            title: const Text('LibreVoice'),
             actions: [
+              if (showRecents && controller.history.isNotEmpty)
+                IconButton(
+                  tooltip: 'Borrar historial',
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  onPressed: () => _confirmClear(context),
+                ),
               IconButton(
                 tooltip: 'Logs',
                 icon: const Icon(Icons.article_outlined),
@@ -48,25 +77,59 @@ class HomeScreen extends StatelessWidget {
                             onConfigure: () => _openAccount(context),
                           ),
                           Expanded(
-                            child: Dialer(
-                              enabled: controller.registration == RegistrationView.registered,
-                              onCall: (number) async {
-                                final error = await controller.dial(number);
-                                if (error != null && context.mounted) {
-                                  ScaffoldMessenger.of(context)
-                                      .showSnackBar(SnackBar(content: Text(error)));
-                                }
-                              },
-                            ),
+                            child: showRecents
+                                ? Recents(controller: controller, onCall: (n) => _dial(context, n))
+                                : Dialer(
+                                    enabled: controller.registration == RegistrationView.registered,
+                                    onCall: (n) => _dial(context, n),
+                                  ),
                           ),
                         ],
                       ),
               ),
             ),
           ),
+          bottomNavigationBar: call != null
+              ? null
+              : NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: _selectTab,
+                  destinations: [
+                    const NavigationDestination(icon: Icon(Icons.dialpad), label: 'Teclado'),
+                    NavigationDestination(
+                      icon: Badge(
+                        isLabelVisible: controller.unseenMissed > 0,
+                        label: Text('${controller.unseenMissed}'),
+                        child: const Icon(Icons.history),
+                      ),
+                      label: 'Recientes',
+                    ),
+                  ],
+                ),
         );
       },
     );
+  }
+
+  Future<void> _confirmClear(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('¿Borrar todo el historial?'),
+        content: const Text('Se eliminan todas las llamadas de este dispositivo.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (ok ?? false) await controller.clearHistory();
   }
 
   void _openAccount(BuildContext context) {
