@@ -7,7 +7,7 @@ Guía para Claude Code (y para quien trabaje en el repo). Mantener actualizado c
 **LibreVoice**: softphone SIP **genérico, libre, sin publicidad y sin rastreo** para **Android, iOS/iPadOS, macOS, Windows y Linux**, publicado por **Nethome** en App Store y Google Play. Licencia **MPL-2.0**.
 
 - Cliente SIP estándar: el usuario configura su cuenta (servidor, usuario, contraseña…) y funciona con cualquier PBX o proveedor (FreePBX/Asterisk, 3CX, proveedores VoIP).
-- **Sin integración con la plataforma de Nethome.** El login con Google, el NMS, Chatwoot y las llamadas de WhatsApp van en **otra app** para el personal de Nethome (repo aparte). `docs/adr/0001-whatsapp-calling-freepbx.md`, `docs/whatsapp/` y `scripts/whatsapp/` pertenecen a esa app y deben moverse allí.
+- **Sin integración con la plataforma de Nethome.** El login con Google, el NMS, Chatwoot y las llamadas de WhatsApp van en **otra app** para el personal de Nethome (repo aparte). Ese material no va en este repo (que es público): se sacó del historial en 2026-12-18. La numeración de ADR sigue desde 0002.
 - Sin servicios propios: la app sólo habla con el servidor SIP que configura el usuario (y STUN si lo indica). Nada de analíticas, anuncios ni cuentas.
 - Referencia funcional: **Linphone** y clientes como Zoiper/Groundwire (qué hacen y cómo lo presentan), no su código.
 - Idioma: código, identificadores y commits en inglés; documentación en español. UI traducida a **es, en, pt (Brasil), fr, de, it** (`app/lib/l10n/*.arb`, plantilla `app_es.arb`); el usuario puede forzar el idioma en Ajustes.
