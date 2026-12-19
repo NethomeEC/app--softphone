@@ -616,4 +616,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountsManage => 'Manage accounts';
+
+  @override
+  String get dialPasteNoNumber => 'The clipboard does not contain a number.';
 }

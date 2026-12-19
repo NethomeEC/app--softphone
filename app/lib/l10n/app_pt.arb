@@ -179,5 +179,6 @@
   "presenceOffline": "Desconectada",
   "callVia": "Por {name}",
   "errorAccountOffline": "A conta {name} não está conectada.",
-  "accountsManage": "Gerenciar contas"
+  "accountsManage": "Gerenciar contas",
+  "dialPasteNoNumber": "A área de transferência não contém um número."
 }

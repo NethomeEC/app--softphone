@@ -618,4 +618,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get accountsManage => 'Gestisci account';
+
+  @override
+  String get dialPasteNoNumber => 'Gli appunti non contengono un numero.';
 }

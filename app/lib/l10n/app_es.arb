@@ -308,5 +308,6 @@
       }
     }
   },
-  "accountsManage": "Gestionar cuentas"
+  "accountsManage": "Gestionar cuentas",
+  "dialPasteNoNumber": "El portapapeles no contiene un número."
 }
