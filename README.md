@@ -23,7 +23,7 @@ Conecta tu cuenta SIP (centralita FreePBX/Asterisk, 3CX, proveedor VoIP…) y ll
 - **Pantalla de llamada del sistema**: CallKit en iPhone/iPad y ConnectionService en Android (llamadas en Recientes, Bluetooth, coche, reloj).
 - **Recibir llamadas en segundo plano en Android** (con una notificación permanente que puedes desactivar). En iPhone/iPad, de momento, sólo con la app abierta.
 - **Altavoz, Bluetooth y auriculares** en móvil; elección de micrófono y salida en escritorio.
-- **Aviso de llamada entrante en escritorio**: timbre propio y, en macOS, notificación con Contestar/Rechazar y la ventana al frente aunque esté minimizada.
+- **Aviso de llamada entrante en escritorio**: timbre propio y aviso aunque la app esté minimizada o detrás de otra: tarjeta con Contestar/Rechazar en macOS, ventana encima de las demás en Windows y notificación con Contestar/Rechazar en Linux.
 - **Certificados propios**: importa la CA de tu centralita si usa un certificado autofirmado, sin desactivar la verificación TLS.
 - Codecs Opus y G.711 (PCMU/PCMA).
 - Cancelación de eco del sistema en iPhone/iPad y Android.
@@ -129,7 +129,7 @@ Más detalle (gotchas, emuladores, tests de integración) en [CLAUDE.md](CLAUDE.
 - Transferencia atendida, segunda llamada y conferencia a tres.
 - Buzón de voz (MWI), G.722 y orden de codecs.
 - Aprovisionamiento por código QR.
-- Windows; integración de escritorio (bandeja, notificaciones, enlaces `sip:`/`tel:`).
+- Windows; integración de escritorio (bandeja, enlaces `sip:`/`tel:`).
 
 ## Pruebas
 
