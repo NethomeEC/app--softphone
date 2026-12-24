@@ -113,6 +113,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get callEnded => 'Appel terminé';
 
   @override
+  String get callNotCompleted => 'L\'appel n\'a pas pu aboutir';
+
+  @override
   String callEndedReason(String reason) {
     return 'Appel terminé ($reason)';
   }

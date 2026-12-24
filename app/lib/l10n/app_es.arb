@@ -62,6 +62,7 @@
     }
   },
   "callEnded": "Llamada finalizada",
+  "callNotCompleted": "No se pudo completar la llamada",
   "callEndedReason": "Llamada finalizada ({reason})",
   "@callEndedReason": {
     "placeholders": {

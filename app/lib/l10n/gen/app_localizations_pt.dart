@@ -113,6 +113,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get callEnded => 'Chamada encerrada';
 
   @override
+  String get callNotCompleted => 'Não foi possível completar a chamada';
+
+  @override
   String callEndedReason(String reason) {
     return 'Chamada encerrada ($reason)';
   }

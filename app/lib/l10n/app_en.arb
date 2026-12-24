@@ -31,6 +31,7 @@
   "errorMicPermission": "Microphone permission is required to make calls",
   "errorCallFailed": "Could not call: {detail}",
   "callEnded": "Call ended",
+  "callNotCompleted": "The call could not be completed",
   "callEndedReason": "Call ended ({reason})",
   "callOnHold": "On hold",
   "callRemoteHold": "On hold (remote)",

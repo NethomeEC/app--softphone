@@ -292,6 +292,12 @@ abstract class AppLocalizations {
   /// **'Llamada finalizada'**
   String get callEnded;
 
+  /// No description provided for @callNotCompleted.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudo completar la llamada'**
+  String get callNotCompleted;
+
   /// No description provided for @callEndedReason.
   ///
   /// In es, this message translates to:

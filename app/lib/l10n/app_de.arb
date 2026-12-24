@@ -31,6 +31,7 @@
   "errorMicPermission": "Zum Telefonieren wird Zugriff auf das Mikrofon benötigt",
   "errorCallFailed": "Anruf nicht möglich: {detail}",
   "callEnded": "Anruf beendet",
+  "callNotCompleted": "Der Anruf konnte nicht hergestellt werden",
   "callEndedReason": "Anruf beendet ({reason})",
   "callOnHold": "Gehalten",
   "callRemoteHold": "Gehalten (Gegenseite)",

@@ -53,6 +53,13 @@ class CallInfo {
   int endCode = 0;
   String endReason = '';
 
+  /// Código y texto SIP del final ("486 Busy Here"); vacío si terminó bien. El motor suele poner ya el código en
+  /// [endReason]: aquí sale una sola vez.
+  String get endText {
+    if (endCode < 300) return '';
+    return endReason.startsWith('$endCode') ? endReason : '$endCode $endReason'.trim();
+  }
+
   /// Transferencia ciega en curso (destino), la que terminó la llamada, o el motivo del último
   /// intento fallido.
   String? transferringTo;

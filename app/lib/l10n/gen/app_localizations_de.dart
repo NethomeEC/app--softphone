@@ -113,6 +113,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get callEnded => 'Anruf beendet';
 
   @override
+  String get callNotCompleted => 'Der Anruf konnte nicht hergestellt werden';
+
+  @override
   String callEndedReason(String reason) {
     return 'Anruf beendet ($reason)';
   }
