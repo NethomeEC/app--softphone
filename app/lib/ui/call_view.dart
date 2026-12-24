@@ -54,8 +54,9 @@ class _CallViewState extends State<CallView> {
     if (c.ended && c.transferredTo != null) return l.callTransferred(c.transferredTo!);
     if (c.transferringTo != null && !c.ended) return l.callTransferring(c.transferringTo!);
     if (c.ended) {
-      final reason = c.endCode >= 300 ? '${c.endCode} ${c.endReason}'.trim() : '';
-      return reason.isEmpty ? l.callEnded : l.callEndedReason(reason);
+      // 481: la central ya no tenía la llamada; su texto ("Call/Transaction Does Not Exist") no dice nada al usuario.
+      if (c.endCode == 481) return c.connectedAt == null ? l.callNotCompleted : l.callEnded;
+      return c.endText.isEmpty ? l.callEnded : l.callEndedReason(c.endText);
     }
     if (c.held) return l.callOnHold;
     if (c.media == MediaStatus.remoteHold) return l.callRemoteHold;

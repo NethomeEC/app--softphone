@@ -31,6 +31,7 @@
   "errorMicPermission": "L’accès au micro est nécessaire pour appeler",
   "errorCallFailed": "Impossible d’appeler : {detail}",
   "callEnded": "Appel terminé",
+  "callNotCompleted": "L'appel n'a pas pu aboutir",
   "callEndedReason": "Appel terminé ({reason})",
   "callOnHold": "En attente",
   "callRemoteHold": "En attente (distant)",

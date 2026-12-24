@@ -31,6 +31,7 @@
   "errorMicPermission": "É preciso permitir o microfone para fazer chamadas",
   "errorCallFailed": "Não foi possível ligar: {detail}",
   "callEnded": "Chamada encerrada",
+  "callNotCompleted": "Não foi possível completar a chamada",
   "callEndedReason": "Chamada encerrada ({reason})",
   "callOnHold": "Em espera",
   "callRemoteHold": "Em espera (remoto)",
