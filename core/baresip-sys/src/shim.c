@@ -76,6 +76,9 @@ static struct {
 
 	struct tmr ready_tmr;
 	struct tmr stop_tmr;
+	struct tmr net_tmr;    /* vigila las direcciones locales (escritorio) */
+	bool net_lost;         /* se fue una dirección: hay que rehacer los transportes */
+	bool net_added;        /* apareció una */
 	struct log logh;
 
 	char tls_err[256];   /* último error de verificación TLS (de los logs de libre) */
@@ -438,6 +441,99 @@ static int setup(void)
 	return 0;
 }
 
+/* ---------- red ---------- */
+
+/* baresip sólo lee las direcciones locales al arrancar; las renueva su módulo netroam, que aquí no
+ * va. Si la red cambia y no se renuevan, el REGISTER vuelve a funcionar, pero cada INVITE entrante
+ * recibe «500 Call Error»: ninguna dirección guardada llega al otro extremo. */
+
+static bool add_local_addr(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct network *net = arg;
+
+	if (net_ifaddr_filter(net, ifname, sa))
+		(void)net_add_address_ifname(net, sa, ifname);
+	return false;
+}
+
+static void refresh_local_addrs(void)
+{
+	struct network *net = baresip_network();
+
+	(void)net_flush_addresses(net);
+	(void)net_if_apply(add_local_addr, net);
+}
+
+#if !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
+/* En el móvil avisa el sistema (sp_network_changed). En escritorio nadie avisa: se comparan las
+ * direcciones cada pocos segundos, como hace netroam. */
+#define NET_POLL_MS   5000
+#define NET_SETTLE_MS 1000 /* tras un cambio llegan varios seguidos */
+
+struct addr_find {
+	const struct sa *sa;
+	bool found;
+};
+
+static bool same_addr(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct addr_find *f = arg;
+	(void)ifname;
+
+	f->found = f->found || sa_cmp(sa, f->sa, SA_ADDR);
+	return f->found;
+}
+
+static bool addr_is_new(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct addr_find f = {.sa = sa};
+	bool *added = arg;
+
+	if (net_ifaddr_filter(baresip_network(), ifname, sa)) {
+		(void)net_laddr_apply(baresip_network(), same_addr, &f);
+		*added = *added || !f.found;
+	}
+	return *added;
+}
+
+static bool addr_is_gone(const char *ifname, const struct sa *sa, void *arg)
+{
+	struct addr_find f = {.sa = sa};
+	bool *lost = arg;
+	(void)ifname;
+
+	/* Si el sistema no da la lista, no se da por perdida. */
+	if (0 == net_if_apply(same_addr, &f))
+		*lost = *lost || !f.found;
+	return *lost;
+}
+
+static void net_poll(void *arg)
+{
+	bool added = false, lost = false;
+	(void)arg;
+
+	(void)net_if_apply(addr_is_new, &added);
+	(void)net_laddr_apply(baresip_network(), addr_is_gone, &lost);
+
+	if (added || lost) {
+		refresh_local_addrs();
+		g.net_added |= added;
+		g.net_lost |= lost;
+		tmr_start(&g.net_tmr, NET_SETTLE_MS, net_poll, NULL);
+		return;
+	}
+
+	/* Una dirección de más (una VPN) no corta una llamada en curso: espera a que termine. */
+	if (g.net_lost || (g.net_added && !uag_call_count())) {
+		(void)net_dns_refresh(baresip_network());
+		if (0 == uag_reset_transp(true, true))
+			g.net_lost = g.net_added = false;
+	}
+	tmr_start(&g.net_tmr, NET_POLL_MS, net_poll, NULL);
+}
+#endif
+
 static void teardown(void)
 {
 	g.ring = mem_deref(g.ring);
@@ -480,12 +576,17 @@ static int re_thread(void *arg)
 
 	tmr_init(&g.ready_tmr);
 	tmr_init(&g.stop_tmr);
+	tmr_init(&g.net_tmr);
 	tmr_start(&g.ready_tmr, 0, ready_handler, NULL);
+#if !defined(__ANDROID__) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
+	tmr_start(&g.net_tmr, NET_POLL_MS, net_poll, NULL);
+#endif
 
 	(void)re_main(NULL);
 
 	tmr_cancel(&g.ready_tmr);
 	tmr_cancel(&g.stop_tmr);
+	tmr_cancel(&g.net_tmr);
 	for (int i = 0; i < SP_MAX_CALLS; i++)
 		tmr_cancel(&g.calls[i].dtmf_tmr);
 	teardown();
@@ -969,6 +1070,7 @@ int sp_ring_stop(void)
 int sp_network_changed(void)
 {
 	ENTER();
+	refresh_local_addrs();
 	LEAVE(uag_reset_transp(true, true));
 }
 

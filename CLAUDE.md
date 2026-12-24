@@ -53,7 +53,7 @@ app/                           Proyecto Flutter (android/ ios/ linux/ macos/ win
   linux/packaging/             .desktop, metainfo de AppStream e iconos hicolor (paquetes .deb/.rpm, futuro Flathub)
   macos/Release/               ExportOptions de la Mac App Store
 scripts/                       versions.env, fetch-sources.sh, lib-deps.sh (funciones comunes), build-deps-<plataforma>.sh,
-                               test-registration.sh, test-android-incoming.sh, testing/fake_registrar.py,
+                               test-registration.sh, test-network-change.sh, test-android-incoming.sh, testing/,
                                release-macos-appstore.sh, build-linux.sh + package-linux.sh (.deb/.rpm),
                                build-macos.sh (.dmg, firma y notarización opcionales), build-windows.sh (.zip),
                                generate-icons.py (icono de todas las plataformas; maestros SVG en app/branding/)
@@ -101,7 +101,7 @@ Android sube a **API 28** porque el módulo `aaudio` de baresip usa `setUsage`/`
   - **macOS** (`MainFlutterWindow.swift`): tarjeta con Contestar/Rechazar (`IncomingCallPanel`) arriba al centro, encima de todo, en cualquier escritorio y sobre apps a pantalla completa; además, ventana al frente, rebote en el Dock y notificación. Tiene que ser un `NSPanel` con `.nonactivatingPanel`: una ventana normal no entra en el espacio de otra app a pantalla completa, sea cual sea su nivel o `collectionBehavior`. No depende del permiso de notificaciones. El estilo "Avisos" de macOS deja la notificación fija; con "Tiras" desaparece a los pocos segundos.
   - **Windows** (`windows/runner/incoming_call_alerts.cpp`): la ventana (restaurada si estaba minimizada) queda encima de las demás mientras suena y su botón de la barra de tareas parpadea. Sin notificación (toast).
   - **Linux** (`linux/runner/incoming_call_alerts.cc`, `incoming_call_card.cc`): la misma tarjeta que en macOS (mismas medidas y colores, tema claro u oscuro de la app), encima de todo, también de apps a pantalla completa. Wayland no deja que una app se ponga delante, así que es una ventana X11 *override-redirect* (con XWayland en Wayland) en un proceso aparte: el mismo ejecutable con `--incoming-call-card`, que recibe la llamada por stdin y responde por stdout. Va aparte porque GDK termina el proceso si se cae el servidor X. Al contestar, la tarjeta crea un token de activación con la hora del clic; sin él, GNOME en Wayland no trae la ventana al frente. Sin servidor X, notificación con Contestar/Rechazar por D-Bus (`org.freedesktop.Notifications`, urgencia crítica; el nombre se escapa porque el cuerpo admite marcado). Probado en Fedora 45 con GNOME 51 en Wayland; falta X11, KDE y otras distribuciones.
-- Re-registro al cambiar de red (Android `ConnectivityManager`, iOS `NWPathMonitor` → `sp_network_changed`).
+- Re-registro al cambiar de red (Android `ConnectivityManager`, iOS `NWPathMonitor` → `sp_network_changed`; en escritorio nadie avisa y el shim compara las direcciones locales cada 5 s, `net_poll`). También renueva esas direcciones: baresip sólo las lee al arrancar y, sin eso, la cuenta se ve registrada pero cada llamada entrante recibe `500 Call Error`. Se prueba con `scripts/test-network-change.sh`.
 - Idiomas: es, en, pt, fr, de, it.
 - Logs con `Authorization`, `Proxy-Authorization` y `a=crypto` redactados; pantalla de logs con todo el texto seleccionable y "Copiar todo".
 
@@ -176,6 +176,7 @@ cd core && cargo test --workspace && cargo clippy --workspace --all-targets -- -
 
 # Pruebas sin PBX real (registrar TLS local en Python): registro, OPTIONS y llamada entrante
 ./scripts/test-registration.sh
+./scripts/test-network-change.sh                     # la llamada entra tras un cambio de red (sin tocar la del equipo)
 ./scripts/test-transfer.sh                                          # transferencia ciega (404 y correcta)
 #   varias cuentas: integration_test/multi_account_test.dart (registrar con --invite-user 208; ver cabecera)
 ./scripts/screenshots.sh emulator-5554|macos                        # capturas de todas las pantallas con datos de ejemplo
