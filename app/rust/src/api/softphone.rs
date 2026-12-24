@@ -4,6 +4,7 @@
 //! Varias cuentas SIP a la vez: cada una se identifica por el id que devuelve
 //! [`register_account`]; las llamadas salientes y la transferencia dicen por qué cuenta van.
 
+use std::sync::mpsc::Receiver;
 use std::sync::Mutex;
 use std::thread;
 
@@ -122,6 +123,8 @@ pub struct AudioDeviceInfo {
 
 struct State {
     engine: core::Engine,
+    /// Hasta que [`engine_events`] los toma.
+    events: Option<Receiver<core::Event>>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -141,24 +144,33 @@ pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
 
-/// Arranca el motor SIP y envía sus eventos a `sink`. Idempotente si ya está iniciado.
-pub fn start_engine(
-    log_level: u8,
-    ca_file: Option<String>,
-    sink: StreamSink<SipEvent>,
-) -> Result<()> {
+/// Arranca el motor SIP. Al volver ya acepta cuentas: va aparte de [`engine_events`] porque una
+/// función con `StreamSink` devuelve el control a Dart antes de ejecutarse, y lo que se pidiera
+/// enseguida podía adelantarse y encontrar el motor apagado. Si quedó uno anterior, lo reemplaza.
+pub fn start_engine(log_level: u8, ca_file: Option<String>) -> Result<()> {
     let mut guard = STATE
         .lock()
         .map_err(|_| anyhow!("estado del motor corrupto"))?;
-    if guard.is_some() {
-        return Ok(());
-    }
+    guard.take();
     let (engine, events) = core::Engine::start(core::EngineConfig {
         log_level,
         ca_file: ca_file.map(Into::into),
         ..core::EngineConfig::default()
     })?;
-    thread::Builder::new()
+    *guard = Some(State {
+        engine,
+        events: Some(events),
+    });
+    Ok(())
+}
+
+/// Los eventos del motor encendido, desde que arrancó. Una vez por arranque; termina al apagarlo
+/// (y enseguida, si ya se apagó).
+pub fn engine_events(sink: StreamSink<SipEvent>) {
+    let Ok(Some(events)) = with_state(|s| Ok(s.events.take())) else {
+        return;
+    };
+    let thread = thread::Builder::new()
         .name("sip-events".into())
         .spawn(move || {
             for ev in events {
@@ -166,9 +178,8 @@ pub fn start_engine(
                     break;
                 }
             }
-        })?;
-    *guard = Some(State { engine });
-    Ok(())
+        });
+    debug_assert!(thread.is_ok());
 }
 
 /// Cuelga todo y destruye el motor.

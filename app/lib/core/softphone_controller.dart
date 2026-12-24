@@ -226,16 +226,22 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
       return false;
     }
     engineError = null;
-    _events = sip
-        .startEngine(logLevel: kDebugMode ? 5 : 4, caFile: caFile)
-        .listen(
-          _onEvent,
-          onError: (Object e) {
-            engineError = _errorText(e);
-            _engineRunning = false;
-            notifyListeners();
-          },
-        );
+    try {
+      // Encendido del todo antes de seguir: lo que se pida después ya lo encuentra listo.
+      await sip.startEngine(logLevel: kDebugMode ? 5 : 4, caFile: caFile);
+    } catch (e) {
+      engineError = _errorText(e);
+      _engineRunning = false;
+      notifyListeners();
+      return false;
+    }
+    _events = sip.engineEvents().listen(
+      _onEvent,
+      onError: (Object e) {
+        engineError = _errorText(e);
+        notifyListeners();
+      },
+    );
     _engineRunning = true;
     if (integration.dnsServers.isNotEmpty) {
       await _guard(() => sip.setDnsServers(servers: integration.dnsServers));
@@ -247,8 +253,9 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
   /// Reinicia el motor (p. ej. al quitar una CA) y vuelve a registrar la cuenta.
   Future<void> _restartEngine() async {
     if (call != null && !call!.ended) return; // nunca en mitad de una llamada
+    // Primero apagarlo: los eventos terminan con él, y cancelarlos antes espera al siguiente.
+    await sip.stopEngine();
     await _events?.cancel();
-    sip.stopEngine();
     _engineRunning = false;
     for (final st in _status.values) {
       st.engineId = null;
