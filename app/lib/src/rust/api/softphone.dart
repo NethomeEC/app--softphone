@@ -13,9 +13,15 @@ part 'softphone.freezed.dart';
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `State`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
-/// Arranca el motor SIP y envía sus eventos a `sink`. Idempotente si ya está iniciado.
-Stream<SipEvent> startEngine({required int logLevel, String? caFile}) =>
+/// Arranca el motor SIP. Al volver ya acepta cuentas: va aparte de [`engine_events`] porque una
+/// función con `StreamSink` devuelve el control a Dart antes de ejecutarse, y lo que se pidiera
+/// enseguida podía adelantarse y encontrar el motor apagado. Si quedó uno anterior, lo reemplaza.
+Future<void> startEngine({required int logLevel, String? caFile}) =>
     RustLib.instance.api.crateApiSoftphoneStartEngine(logLevel: logLevel, caFile: caFile);
+
+/// Los eventos del motor encendido, desde que arrancó. Una vez por arranque; termina al apagarlo
+/// (y enseguida, si ya se apagó).
+Stream<SipEvent> engineEvents() => RustLib.instance.api.crateApiSoftphoneEngineEvents();
 
 /// Cuelga todo y destruye el motor.
 Future<void> stopEngine() => RustLib.instance.api.crateApiSoftphoneStopEngine();
