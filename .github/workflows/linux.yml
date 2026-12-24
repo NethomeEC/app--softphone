@@ -8,7 +8,8 @@ on:
   workflow_call:
   push:
     branches: ["**"]
-    # También al cambiar lo que afecta al build de Linux (workflow_dispatch sólo existe en la rama por defecto).
+    # Lo que afecta al build de Linux, como en macOS y Windows: el código común (Dart y Rust) también
+    # (workflow_dispatch sólo existe en la rama por defecto).
     paths:
       - .github/workflows/linux.yml
       - scripts/build-deps-linux.sh
@@ -17,8 +18,12 @@ on:
       - scripts/lib-deps.sh
       - scripts/fetch-sources.sh
       - scripts/versions.env
-      - core/baresip-sys/**
-      - app/linux/**
+      - core/**
+      - app/**
+      - "!app/android/**"
+      - "!app/ios/**"
+      - "!app/macos/**"
+      - "!app/windows/**"
 
 permissions:
   contents: read
