@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
-import 'dart:ui' show Locale;
+import 'dart:ui' show Brightness, Locale;
 
 import 'package:flutter/foundation.dart';
 
@@ -671,6 +671,7 @@ class SoftphoneController extends ChangeNotifier implements SystemCallListener {
             number,
             name,
             labels: {'title': l.callIncoming, 'answer': l.actionAnswer, 'decline': l.actionReject},
+            dark: PlatformDispatcher.instance.platformBrightness == Brightness.dark,
           ),
         );
       case sip.SipEvent_CallState(:final callId, :final state, :final code, :final reason):
