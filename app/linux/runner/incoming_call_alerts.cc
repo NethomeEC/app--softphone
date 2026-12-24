@@ -3,6 +3,9 @@
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/gdkwayland.h>
 #endif
+#ifdef GDK_WINDOWING_X11
+#include <gdk/gdkx.h>
+#endif
 
 #include <cstring>
 
@@ -28,6 +31,12 @@ std::string LookupString(FlValue* map, const char* key, const char* fallback) {
   return fl_value_get_string(value);
 }
 
+bool LookupBool(FlValue* map, const char* key) {
+  FlValue* value = fl_value_lookup_string(map, key);
+  return value != nullptr && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL &&
+         fl_value_get_bool(value);
+}
+
 int64_t LookupInt(FlValue* map, const char* key) {
   if (map == nullptr || fl_value_get_type(map) != FL_VALUE_TYPE_MAP) return -1;
   FlValue* value = fl_value_lookup_string(map, key);
@@ -44,6 +53,8 @@ IncomingCallAlerts::IncomingCallAlerts(FlBinaryMessenger* messenger,
     : window_(window), cancellable_(g_cancellable_new()) {
   g_object_add_weak_pointer(G_OBJECT(window_),
                             reinterpret_cast<gpointer*>(&window_));
+  g_signal_connect(window_, "notify::is-active", G_CALLBACK(OnActiveChanged),
+                   this);
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   channel_ = fl_method_channel_new(messenger, "librevoice/system",
                                    FL_METHOD_CODEC(codec));
@@ -66,6 +77,7 @@ IncomingCallAlerts::~IncomingCallAlerts() {
                                             nullptr);
   g_object_unref(channel_);
   if (window_ != nullptr) {
+    g_signal_handlers_disconnect_by_data(window_, this);
     g_object_remove_weak_pointer(G_OBJECT(window_),
                                  reinterpret_cast<gpointer*>(&window_));
   }
@@ -118,50 +130,75 @@ void IncomingCallAlerts::ShowIncoming(int64_t call_id, FlValue* args) {
   Dismiss();
   call_id_ = call_id;
 
-  const bool active = window_ != nullptr && gtk_window_is_active(window_);
-  RaiseWindow();
-  if (active) return;  // The call screen is already in front of the user.
-
   const std::string number = LookupString(args, "number", "");
   const std::string name = LookupString(args, "name", "");
+  const bool named = !name.empty() && name != number;
   FlValue* labels = fl_value_lookup_string(args, "labels");
-  Notify(LookupString(labels, "title", "Incoming call"),
-         name.empty() || name == number ? number : name + " · " + number,
-         LookupString(labels, "answer", "Answer"),
-         LookupString(labels, "decline", "Decline"));
+  info_.title = LookupString(labels, "title", "Incoming call");
+  info_.caller = named ? name : number;
+  info_.detail = named ? number : "";
+  info_.answer = LookupString(labels, "answer", "Answer");
+  info_.decline = LookupString(labels, "decline", "Decline");
+  info_.dark = LookupBool(args, "dark");
+
+  // The taskbar button asks for attention where the desktop has one (X11).
+  if (window_ != nullptr && !gtk_window_is_active(window_)) {
+    gtk_window_set_urgency_hint(window_, TRUE);
+  }
+  UpdateCard();
 }
 
 void IncomingCallAlerts::Dismiss() {
   if (notification_id_ != 0) CloseNotification(notification_id_);
   notification_id_ = 0;
   call_id_ = -1;
+  card_.reset();
+  card_failed_ = false;
   activation_token_.clear();
-  if (raised_ && window_ != nullptr) {
-    gtk_window_set_keep_above(window_, FALSE);
-    gtk_window_set_urgency_hint(window_, FALSE);
-    gtk_window_set_focus_on_map(window_, TRUE);
-  }
-  raised_ = false;
+  if (window_ != nullptr) gtk_window_set_urgency_hint(window_, FALSE);
 }
 
-// Above the other windows without taking the keyboard from the app in use.
-// Wayland compositors ignore this; the notification covers them.
-void IncomingCallAlerts::RaiseWindow() {
-  if (window_ == nullptr) return;
-  raised_ = true;
-  gtk_window_set_focus_on_map(window_, FALSE);
-  gtk_window_set_keep_above(window_, TRUE);
-  if (gtk_window_is_active(window_)) return;
-  gtk_window_set_urgency_hint(window_, TRUE);
-  gtk_window_deiconify(window_);
-  GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window_));
-  if (gdk_window != nullptr) gdk_window_raise(gdk_window);
+// With the app in front the call screen is already there; when the user goes to
+// another app while it rings, the card comes back.
+void IncomingCallAlerts::UpdateCard() {
+  if (call_id_ == -1 || card_failed_) return;
+  if (window_ != nullptr && gtk_window_is_active(window_)) {
+    card_.reset();
+  } else if (card_ == nullptr) {
+    card_ = std::make_unique<IncomingCallCard>(
+        info_, [this](IncomingCallCard::Result result, guint32 time,
+                     const std::string& token) {
+          OnCardResult(result, time, token);
+        });
+  }
+}
+
+void IncomingCallAlerts::OnActiveChanged(GObject* window, GParamSpec* property,
+                                         gpointer self) {
+  static_cast<IncomingCallAlerts*>(self)->UpdateCard();
+}
+
+void IncomingCallAlerts::OnCardResult(IncomingCallCard::Result result,
+                                      guint32 time, const std::string& token) {
+  switch (result) {
+    case IncomingCallCard::Result::kAnswer:
+      activation_token_ = token;
+      PresentWindow(time);
+      Send("answer");
+      break;
+    case IncomingCallCard::Result::kDecline:
+      Send("end");
+      break;
+    case IncomingCallCard::Result::kFailed:
+      card_failed_ = true;
+      Notify();
+      break;
+  }
 }
 
 // The user chose to come to the app: show the window with the keyboard focus.
-void IncomingCallAlerts::PresentWindow() {
+void IncomingCallAlerts::PresentWindow(guint32 time) {
   if (window_ == nullptr) return;
-  gtk_window_set_focus_on_map(window_, TRUE);
 #if defined(GDK_WINDOWING_WAYLAND) && GTK_CHECK_VERSION(3, 24, 22)
   GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window_));
   if (!activation_token_.empty() && GDK_IS_WAYLAND_DISPLAY(display)) {
@@ -169,19 +206,23 @@ void IncomingCallAlerts::PresentWindow() {
                                                     activation_token_.c_str());
   }
 #endif
+#ifdef GDK_WINDOWING_X11
+  if (!activation_token_.empty() &&
+      GDK_IS_X11_DISPLAY(gtk_widget_get_display(GTK_WIDGET(window_)))) {
+    gdk_notify_startup_complete_with_id(activation_token_.c_str());
+  }
+#endif
   activation_token_.clear();
-  gtk_window_present(window_);
+  gtk_window_present_with_time(window_, time);
 }
 
-void IncomingCallAlerts::Notify(const std::string& title,
-                                const std::string& body,
-                                const std::string& answer,
-                                const std::string& decline) {
+void IncomingCallAlerts::Notify() {
   if (bus_ == nullptr) return;
   GVariantBuilder actions;
   g_variant_builder_init(&actions, G_VARIANT_TYPE("as"));
-  for (const char* text : {"default", title.c_str(), "answer", answer.c_str(),
-                           "decline", decline.c_str()}) {
+  for (const char* text : {"default", info_.title.c_str(), "answer",
+                           info_.answer.c_str(), "decline",
+                           info_.decline.c_str()}) {
     g_variant_builder_add(&actions, "s", text);
   }
   GVariantBuilder hints;
@@ -195,11 +236,14 @@ void IncomingCallAlerts::Notify(const std::string& title,
   g_variant_builder_add(&hints, "{sv}", "suppress-sound",
                         g_variant_new_boolean(TRUE));
   // The body accepts markup and the caller chooses the name: escape it.
+  const std::string body = info_.detail.empty()
+                               ? info_.caller
+                               : info_.caller + " · " + info_.detail;
   g_autofree gchar* escaped = g_markup_escape_text(body.c_str(), -1);
   g_dbus_connection_call(
       bus_, kBusName, kBusPath, kBusName, "Notify",
       g_variant_new("(susssasa{sv}i)", g_get_application_name(), 0u,
-                    APPLICATION_ID, title.c_str(), escaped, &actions, &hints,
+                    APPLICATION_ID, info_.title.c_str(), escaped, &actions, &hints,
                     0),
       G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, -1, cancellable_,
       OnNotified, new PendingNotification{this, call_id_});
@@ -257,7 +301,7 @@ void IncomingCallAlerts::OnSignal(GDBusConnection* bus, const gchar* sender,
   } else if (strcmp(value, "decline") == 0) {
     self->Send("end");
   } else {
-    self->PresentWindow();
+    self->PresentWindow(GDK_CURRENT_TIME);
     if (strcmp(value, "answer") == 0) self->Send("answer");
   }
 }

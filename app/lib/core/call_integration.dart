@@ -49,7 +49,8 @@ abstract interface class SystemCallListener {
 /// - macOS: tarjeta con Contestar/Rechazar encima de todo (en cualquier escritorio y sobre una app
 ///   a pantalla completa), rebote en el Dock y notificación;
 /// - Windows: ventana encima de las demás y botón de la barra de tareas parpadeando;
-/// - Linux: notificación con Contestar/Rechazar y, en X11, ventana encima de las demás.
+/// - Linux: la misma tarjeta que en macOS; sin servidor X (ni XWayland), notificación con
+///   Contestar/Rechazar.
 ///
 /// Ninguno quita el teclado a la app en uso, y todo vuelve a su sitio al contestar o terminar.
 class CallIntegration {
@@ -114,17 +115,20 @@ class CallIntegration {
   }
 
   /// Llamada entrante: el sistema muestra su pantalla y hace sonar el timbre (móvil) o un aviso
-  /// (escritorio). [labels]: textos traducidos para el aviso (`title`, `answer`, `decline`).
+  /// (escritorio). [labels]: textos traducidos para el aviso (`title`, `answer`, `decline`);
+  /// [dark]: la app está en su tema oscuro.
   Future<void> reportIncoming(
     int callId,
     String number,
     String? name, {
     Map<String, String> labels = const {},
+    bool dark = false,
   }) => _invoke('reportIncoming', {
     'callId': callId,
     'number': number,
     'name': name,
     'labels': labels,
+    'dark': dark,
   });
 
   /// Llamada saliente ya iniciada en el motor SIP.

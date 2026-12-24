@@ -54,6 +54,7 @@ void main() {
       'number': '0991234567',
       'name': 'Ana',
       'labels': {'title': 'Llamada entrante'},
+      'dark': false,
     });
     expect(calls[2].arguments, {'callId': 7, 'reason': 'missed'});
   });

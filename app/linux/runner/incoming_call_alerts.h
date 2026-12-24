@@ -5,13 +5,16 @@
 #include <gtk/gtk.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
+#include "incoming_call_card.h"
+
 // `librevoice/system` channel on Linux: makes an incoming call visible when the
-// window is minimized or behind another app. Shows a desktop notification with
-// Answer/Decline (org.freedesktop.Notifications, works on X11 and Wayland) and,
-// where the window manager allows it (X11), keeps the window above the others
-// while it rings. The SIP engine plays the ringtone.
+// window is minimized or behind another app, with a card above everything
+// (IncomingCallCard). Without an X server (no XWayland), a desktop notification
+// with Answer/Decline (org.freedesktop.Notifications). The SIP engine plays the
+// ringtone.
 class IncomingCallAlerts {
  public:
   IncomingCallAlerts(FlBinaryMessenger* messenger, GtkWindow* window);
@@ -30,12 +33,16 @@ class IncomingCallAlerts {
                        const gchar* signal, GVariant* parameters,
                        gpointer self);
 
+  static void OnActiveChanged(GObject* window, GParamSpec* property,
+                              gpointer self);
+
   void ShowIncoming(int64_t call_id, FlValue* args);
   void Dismiss();
-  void RaiseWindow();
-  void PresentWindow();
-  void Notify(const std::string& title, const std::string& body,
-              const std::string& answer, const std::string& decline);
+  void UpdateCard();
+  void OnCardResult(IncomingCallCard::Result result, guint32 time,
+                    const std::string& token);
+  void PresentWindow(guint32 time);
+  void Notify();
   void CloseNotification(guint32 id);
   void Send(const char* method);
 
@@ -46,8 +53,10 @@ class IncomingCallAlerts {
   guint subscription_ = 0;
 
   int64_t call_id_ = -1;  // Ringing call, or -1.
+  IncomingCallInfo info_;
+  std::unique_ptr<IncomingCallCard> card_;
+  bool card_failed_ = false;
   guint32 notification_id_ = 0;
-  bool raised_ = false;
   std::string activation_token_;
 };
 
