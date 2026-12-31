@@ -248,6 +248,10 @@ impl Engine {
             Some(p) => return Err(Error::Invalid(format!("CA no encontrada: {}", p.display()))),
             None => find_system_ca_file().ok_or(Error::NoCaFile)?,
         };
+        // libre sólo avisa si no puede leer las CAs: aquí es un error, sin CAs no hay TLS.
+        std::fs::File::open(&ca_file).map_err(|e| {
+            Error::Invalid(format!("no se puede leer la CA {}: {e}", ca_file.display()))
+        })?;
         let user_agent = cstring(&config.user_agent)?;
         let ca = cstring(&ca_file.to_string_lossy())?;
 
