@@ -601,12 +601,8 @@ int sp_init(const sp_config *cfg, sp_event_cb cb, void *user_data)
 	if (g.running)
 		return EALREADY;
 
-	/* libre sólo avisa si no puede leer las CAs: aquí es un error, sin CAs no hay TLS. */
-	FILE *ca = fopen(cfg->ca_file, "r");
-	if (!ca)
-		return errno ? errno : ENOENT;
-	fclose(ca);
-
+	/* Que ca_file se pueda leer lo comprueba quien llama (Engine::start): en Windows, fopen no
+	 * entiende rutas UTF-8 con tildes. OpenSSL, que la carga, sí. */
 	g.cb = cb;
 	g.ud = user_data;
 	g.log_level = cfg->log_level;
